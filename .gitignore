@@ -1,0 +1,11 @@
+# secrets
+.env
+.streamlit/secrets.toml
+
+# dataset and local database
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
