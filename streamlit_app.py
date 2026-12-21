@@ -1,10 +1,8 @@
-"""RootCause prototype: ask a question, see the SQL and the result."""
+"""RootCause: ask a question about the store data."""
 import streamlit as st
 
 from app.config import DATABASE_URL_AGENT, GEMINI_API_KEY, MAX_QUESTION_LENGTH, TODAY
-from app.db import run_query
-from app.llm import question_to_sql
-from app.safety import UnsafeSQL
+from app.graph import build_graph
 from app.tools import choose_chart
 
 st.set_page_config(page_title="RootCause")
@@ -15,6 +13,34 @@ if not (GEMINI_API_KEY and DATABASE_URL_AGENT):
     st.error("Set GEMINI_API_KEY and DATABASE_URL_AGENT in .env (see the README), then restart the app.")
     st.stop()
 
+
+@st.cache_resource  # build the graph once, not on every click
+def get_graph():
+    return build_graph()
+
+
+def show(question: str, state: dict) -> None:
+    if state.get("error"):
+        st.error(f"The query failed: {state['error']}")
+    if state.get("answer"):
+        st.markdown(state["answer"].replace("$", "\\$"))  # $ would start a formula
+
+    rows = state.get("rows")
+    if rows is not None:
+        try:
+            chart = choose_chart(question, rows)
+        except Exception:  # a missing chart should not hide a good result
+            chart = None
+        if chart and chart["type"] == "bar":
+            st.bar_chart(rows, x=chart["x"], y=chart["y"], sort=False)
+        elif chart:
+            st.line_chart(rows, x=chart["x"], y=chart["y"])
+        st.dataframe(rows, hide_index=True)
+
+    if state.get("sql"):
+        st.code(state["sql"], language="sql")
+
+
 with st.form("ask"):
     question = st.text_input(
         "Your question",
@@ -24,36 +50,17 @@ with st.form("ask"):
     asked = st.form_submit_button("Ask")
 
 if asked and question.strip():
+    state = {}
     try:
-        with st.spinner("Writing SQL..."):
-            sql = question_to_sql(question)
+        with st.status("Working...", expanded=True) as status:
+            # stream() hands back each node's changes as soon as that node ends.
+            for update in get_graph().stream({"question": question}, stream_mode="updates"):
+                for changes in update.values():
+                    for step in changes.get("steps", []):
+                        st.write(step)
+                    state.update(changes)
+            status.update(label="Steps", state="complete", expanded=False)
     except Exception as error:  # network, quota or key problems
-        st.error(f"The model call failed: {error}")
+        st.error(f"Something went wrong: {error}")
         st.stop()
-
-    if sql == "CANNOT_ANSWER":
-        st.warning("I can't answer that from the store data.")
-        st.stop()
-
-    try:
-        safe_sql, result = run_query(sql)
-    except UnsafeSQL as error:
-        st.error(f"Refused: {error}")
-        st.code(sql, language="sql")
-        st.stop()
-    except Exception as error:  # the SQL was safe but did not work
-        st.error(f"The query failed: {error}")
-        st.code(sql, language="sql")
-        st.stop()
-
-    try:
-        chart = choose_chart(question, result)
-    except Exception:  # a missing chart should not hide a good result
-        chart = None
-    if chart:
-        if chart["type"] == "bar":
-            st.bar_chart(result, x=chart["x"], y=chart["y"], sort=False)
-        else:
-            st.line_chart(result, x=chart["x"], y=chart["y"])
-    st.dataframe(result, hide_index=True)
-    st.code(safe_sql, language="sql")
+    show(question, state)
