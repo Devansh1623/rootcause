@@ -5,6 +5,7 @@ from app.config import DATABASE_URL_AGENT, GEMINI_API_KEY, MAX_QUESTION_LENGTH, 
 from app.db import run_query
 from app.llm import question_to_sql
 from app.safety import UnsafeSQL
+from app.tools import choose_chart
 
 st.set_page_config(page_title="RootCause")
 st.title("RootCause")
@@ -45,5 +46,14 @@ if asked and question.strip():
         st.code(sql, language="sql")
         st.stop()
 
-    st.code(safe_sql, language="sql")
+    try:
+        chart = choose_chart(question, result)
+    except Exception:  # a missing chart should not hide a good result
+        chart = None
+    if chart:
+        if chart["type"] == "bar":
+            st.bar_chart(result, x=chart["x"], y=chart["y"], sort=False)
+        else:
+            st.line_chart(result, x=chart["x"], y=chart["y"])
     st.dataframe(result, hide_index=True)
+    st.code(safe_sql, language="sql")

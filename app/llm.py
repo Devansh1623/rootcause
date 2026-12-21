@@ -1,6 +1,8 @@
-"""Ask the model to turn a question into one SQL query."""
-from google import genai
-from google.genai import types
+"""The language model, and the instructions for writing SQL."""
+from functools import lru_cache
+
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.config import GEMINI_API_KEY, GEMINI_MODEL, TODAY
 from app.context import build_context
@@ -16,17 +18,18 @@ Rules:
 """
 
 
-def question_to_sql(question: str) -> str:
-    client = genai.Client(api_key=GEMINI_API_KEY)
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=question,
-        # temperature 0 asks for the most likely answer, not a creative one.
-        config=types.GenerateContentConfig(
-            system_instruction=INSTRUCTIONS + "\n" + build_context(question), temperature=0
-        ),
+@lru_cache
+def get_model() -> ChatGoogleGenerativeAI:
+    # No temperature: this model uses fixed sampling and ignores it.
+    return ChatGoogleGenerativeAI(
+        model=GEMINI_MODEL, google_api_key=GEMINI_API_KEY, max_retries=3, timeout=60
     )
-    return clean_sql(response.text or "")
+
+
+def question_to_sql(question: str) -> str:
+    system = INSTRUCTIONS + "\n" + build_context(question)
+    reply = get_model().invoke([SystemMessage(system), HumanMessage(question)])
+    return clean_sql(reply.text)
 
 
 def clean_sql(text: str) -> str:
