@@ -5,7 +5,20 @@ from sqlglot.errors import SqlglotError
 
 from app.config import MAX_ROWS
 
-ALLOWED_TABLES = {"orders", "order_items", "products"}
+ALLOWED_TABLES = {
+    "customers", "sellers", "category_translation", "products",
+    "orders", "order_items", "order_payments", "order_reviews",
+}
+
+# sqlglot recognises the usual SQL functions (SUM, ROUND, DATE_TRUNC ...).
+# Anything it does not know is refused unless listed here. That covers
+# dangerous ones such as pg_sleep, set_config and query_to_xml.
+ALLOWED_OTHER_FUNCTIONS = {"age"}
+
+# Recognised functions that would reveal details of the server.
+BLOCKED_FUNCTIONS = (exp.CurrentUser, exp.SessionUser, exp.CurrentSchema, exp.CurrentVersion)
+
+WRITES = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.Drop, exp.Into, exp.Lock)
 
 
 class UnsafeSQL(ValueError):
@@ -15,7 +28,7 @@ class UnsafeSQL(ValueError):
 def check_sql(sql: str) -> str:
     """Return a safe version of the query, or raise UnsafeSQL."""
     try:
-        statements = [s for s in sqlglot.parse(sql, read="sqlite") if s is not None]
+        statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
     except SqlglotError as error:
         raise UnsafeSQL(f"Could not read the SQL: {error}") from error
 
@@ -24,18 +37,14 @@ def check_sql(sql: str) -> str:
 
     query = statements[0]
     # exp.Query covers SELECT, UNION, INTERSECT and EXCEPT. Everything else
-    # (DELETE, UPDATE, DROP, PRAGMA, ATTACH ...) is refused.
+    # (DELETE, UPDATE, DROP, SET, COPY ...) is refused.
     if not isinstance(query, exp.Query):
         raise UnsafeSQL("Only SELECT queries are allowed.")
-    if query.find(exp.Insert, exp.Update, exp.Delete, exp.Create, exp.Drop, exp.Into):
-        raise UnsafeSQL("The query must not change any data.")
+    if query.find(*WRITES):
+        raise UnsafeSQL("The query must not change or lock any data.")
 
-    # Names defined by WITH are temporary tables made by the query itself.
-    cte_names = {cte.alias_or_name.lower() for cte in query.find_all(exp.CTE)}
-    for table in query.find_all(exp.Table):
-        name = table.name.lower()
-        if name.startswith(("sqlite_", "pragma_")) or name not in ALLOWED_TABLES | cte_names:
-            raise UnsafeSQL(f"Table not allowed: {name or table.sql()}")
+    _check_tables(query)
+    _check_functions(query)
 
     # Add a row limit, or lower one that is too high.
     limit = query.args.get("limit")
@@ -43,4 +52,25 @@ def check_sql(sql: str) -> str:
     if not (isinstance(value, exp.Literal) and value.is_int and int(value.this) <= MAX_ROWS):
         query = query.limit(MAX_ROWS)
 
-    return query.sql(dialect="sqlite", pretty=True)  # pretty: one clause per line
+    # The database runs this rebuilt text, so it runs exactly what was checked.
+    return query.sql(dialect="postgres", pretty=True, comments=False)
+
+
+def _check_tables(query: exp.Query) -> None:
+    # Names defined by WITH are temporary tables made by the query itself.
+    cte_names = {cte.alias_or_name.lower() for cte in query.find_all(exp.CTE)}
+    for table in query.find_all(exp.Table):
+        name, schema = table.name.lower(), table.db.lower()
+        is_store_table = schema in ("", "store") and name in ALLOWED_TABLES
+        # A WITH name starting pg_ could be used to reach Postgres's own tables.
+        is_cte = not schema and name in cte_names and not name.startswith("pg_")
+        if table.catalog or not (is_store_table or is_cte):
+            raise UnsafeSQL(f"Table not allowed: {table.sql(dialect='postgres')}")
+
+
+def _check_functions(query: exp.Query) -> None:
+    for function in query.find_all(exp.Func):
+        if isinstance(function, BLOCKED_FUNCTIONS):
+            raise UnsafeSQL(f"Function not allowed: {function.sql(dialect='postgres')}")
+        if isinstance(function, exp.Anonymous) and function.name.lower() not in ALLOWED_OTHER_FUNCTIONS:
+            raise UnsafeSQL(f"Function not allowed: {function.name}")

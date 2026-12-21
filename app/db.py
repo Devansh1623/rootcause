@@ -1,26 +1,27 @@
-"""Run a checked query on a read-only connection."""
-import sqlite3
-import time
+"""Run a checked query on Postgres as the read-only user."""
+from decimal import Decimal
 
 import pandas as pd
+import psycopg
 
-from app.config import DB_PATH, QUERY_TIMEOUT_SECONDS
+from app.config import DATABASE_URL_AGENT, QUERY_TIMEOUT_SECONDS
 from app.safety import check_sql
-
-
-def connect_read_only() -> sqlite3.Connection:
-    # mode=ro makes SQLite itself refuse every write, even if our check fails.
-    return sqlite3.connect(f"{DB_PATH.as_uri()}?mode=ro", uri=True)
 
 
 def run_query(sql: str) -> tuple[str, pd.DataFrame]:
     """Check the SQL, run it, and return the final SQL with its rows."""
     safe_sql = check_sql(sql)
-    connection = connect_read_only()
-    try:
-        deadline = time.monotonic() + QUERY_TIMEOUT_SECONDS
-        # SQLite calls this every few thousand steps. Returning True stops the query.
-        connection.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
-        return safe_sql, pd.read_sql_query(safe_sql, connection)
-    finally:
-        connection.close()
+    # prepare_threshold=None: Neon's connection pooler shares server connections.
+    with psycopg.connect(DATABASE_URL_AGENT, connect_timeout=15, prepare_threshold=None) as connection:
+        with connection.transaction(), connection.cursor() as cursor:
+            # These settings last only for this transaction.
+            cursor.execute("SET TRANSACTION READ ONLY")
+            cursor.execute(f"SET LOCAL statement_timeout = '{QUERY_TIMEOUT_SECONDS}s'")
+            cursor.execute("SET LOCAL search_path TO store")
+            cursor.execute(safe_sql)
+            columns = [column.name for column in cursor.description]
+            rows = [
+                [float(value) if isinstance(value, Decimal) else value for value in row]
+                for row in cursor.fetchall()
+            ]
+    return safe_sql, pd.DataFrame(rows, columns=columns)

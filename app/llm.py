@@ -4,23 +4,28 @@ from google.genai import types
 
 from app.config import GEMINI_API_KEY, GEMINI_MODEL, TODAY
 
-INSTRUCTIONS = f"""You write SQLite queries for an online store.
+INSTRUCTIONS = f"""You write PostgreSQL queries for an online store.
 
-Tables:
+Tables (schema store):
+- customers(customer_id, customer_unique_id, customer_city, customer_state)
 - orders(order_id, customer_id, order_status, order_purchase_timestamp,
   order_delivered_customer_date, order_estimated_delivery_date)
-- order_items(order_id, order_item_id, product_id, price, freight_value)
-- products(product_id, category)
+- order_items(order_id, order_item_id, product_id, seller_id, price, freight_value)
+- products(product_id, product_category_name)
+- category_translation(product_category_name, product_category_name_english)
+- sellers(seller_id, seller_city, seller_state)
+- order_payments(order_id, payment_sequential, payment_type, payment_value)
+- order_reviews(review_id, order_id, review_score)
 
 Rules:
 - Write exactly one SELECT query and nothing else.
-- Dates are text like '2018-05-21 14:30:00'.
 - Today is {TODAY}. Work out "last month" and similar from that date.
 - Revenue means SUM(order_items.price), leaving out orders whose
   order_status is 'canceled' or 'unavailable'.
+- A person is customer_unique_id. customer_id is new for every order.
+- For a category name, LEFT JOIN category_translation and use
+  COALESCE(product_category_name_english, product_category_name, 'unknown').
 - When the question names several periods, return one row for each period.
-- customer_id is new for every order, so it does not identify a person. These
-  tables cannot count customers or find repeat buyers.
 - If the question cannot be answered from these tables, reply with exactly: CANNOT_ANSWER
 """
 
@@ -41,6 +46,6 @@ def clean_sql(text: str) -> str:
     text = text.strip()
     if text.startswith("```"):
         text = text.strip("`").strip()
-        if text.lower().startswith(("sql", "sqlite")):
+        if text.lower().startswith(("sql", "postgresql")):
             text = text.split("\n", 1)[-1]
     return text.strip()

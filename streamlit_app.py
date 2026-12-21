@@ -1,7 +1,7 @@
 """RootCause prototype: ask a question, see the SQL and the result."""
 import streamlit as st
 
-from app.config import DB_PATH, GEMINI_API_KEY, MAX_QUESTION_LENGTH, TODAY
+from app.config import DATABASE_URL_AGENT, GEMINI_API_KEY, MAX_QUESTION_LENGTH, TODAY
 from app.db import run_query
 from app.llm import question_to_sql
 from app.safety import UnsafeSQL
@@ -10,11 +10,8 @@ st.set_page_config(page_title="RootCause")
 st.title("RootCause")
 st.caption(f"Ask about the Olist store data. 'Today' is {TODAY}.")
 
-if not DB_PATH.exists():
-    st.error("No database yet. Run: python scripts/load_sqlite.py")
-    st.stop()
-if not GEMINI_API_KEY:
-    st.error("Add GEMINI_API_KEY to the .env file, then stop and start the app again.")
+if not (GEMINI_API_KEY and DATABASE_URL_AGENT):
+    st.error("Set GEMINI_API_KEY and DATABASE_URL_AGENT in .env (see the README), then restart the app.")
     st.stop()
 
 with st.form("ask"):

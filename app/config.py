@@ -7,11 +7,12 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env", override=True)
 
-DATA_DIR = ROOT / "data"
-DB_PATH = DATA_DIR / "rootcause.db"
-
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+# Two database users, created by scripts/setup_roles.py.
+DATABASE_URL_AGENT = os.getenv("DATABASE_URL_AGENT", "")  # reads the store only
+DATABASE_URL_APP = os.getenv("DATABASE_URL_APP", "")  # the app's own tables
 
 # The data is old, so "today" is a fixed date inside it.
 TODAY = "2018-08-31"
