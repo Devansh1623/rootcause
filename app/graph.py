@@ -16,7 +16,8 @@ from app.db import run_query
 from app.llm import INSTRUCTIONS, get_model
 from app.tools import cannot_answer, frame_to_text, run_sql, search_schema
 
-MAX_TURNS = 4  # how many times the writer may call a tool for one question
+MAX_RETRIES = 2  # a failed query is rewritten at most this many times
+MAX_TURNS = 5  # how many times the writer may call a tool for one question
 
 PLANNER_INSTRUCTIONS = """You plan the work for a data analyst of an online store.
 The store database has orders, order items, products, categories, customers,
@@ -40,6 +41,9 @@ class State(TypedDict, total=False):
     plan: str
     messages: list[AnyMessage]  # the writer's conversation so far
     turns: int
+    attempts: int  # queries run so far
+    tool: str  # the tool that just ran
+    retry: bool
     sql: str
     rows: pd.DataFrame
     error: str
@@ -61,7 +65,7 @@ def planner(state: State) -> State:
 def retrieve(state: State) -> State:
     system = INSTRUCTIONS + "\n" + build_context(state["question"])
     request = f"{state['question']}\n\nPlan: {state['plan']}"
-    return {"messages": [SystemMessage(system), HumanMessage(request)], "turns": 0,
+    return {"messages": [SystemMessage(system), HumanMessage(request)], "turns": 0, "attempts": 0,
             "steps": ["Looked up the relevant tables and definitions"]}
 
 
@@ -92,28 +96,59 @@ def runner(state: State) -> State:
         sql = arguments.get("sql", "")
         try:
             safe_sql, rows = run_query(sql)
-            result = frame_to_text(rows) if len(rows) else "The query returned no rows."
+            result = frame_to_text(rows) if len(rows) else (
+                "The query returned no rows. Check the dates and the filter values.")
             update = {"sql": safe_sql, "rows": rows, "error": "",
-                      "steps": [f"Ran the query: {len(rows)} rows"]}
+                      "attempts": state["attempts"] + 1, "steps": [f"Ran the query: {len(rows)} rows"]}
         except Exception as error:  # refused by the safety check, or a database error
             result = f"Error: {error}"
-            update = {"sql": sql, "rows": None, "error": str(error), "steps": ["The query failed"]}
+            update = {"sql": sql, "rows": None, "error": str(error),
+                      "attempts": state["attempts"] + 1, "steps": ["The query failed"]}
 
     # Every tool call must get a reply, even extra ones that were not run.
     replies = [ToolMessage(result, tool_call_id=calls[0]["id"])]
     replies += [ToolMessage("Not run: one tool at a time.", tool_call_id=c["id"]) for c in calls[1:]]
-    return update | {"messages": state["messages"] + replies}
+    return update | {"tool": name, "messages": state["messages"] + replies}
 
 
 def after_planner(state: State) -> str:
     return "retrieve" if state["kind"] == "data" else END
 
 
+def find_problem(state: State) -> str:
+    """Checks done by plain code, with no model call. Empty text means fine."""
+    if state.get("error"):
+        return "the query failed"
+    rows = state["rows"]
+    if rows.empty:
+        return "the query returned no rows"
+    if rows.isna().all().all():
+        return "the query returned only empty values"
+    return ""
+
+
+def verifier(state: State) -> State:
+    problem = find_problem(state)
+    if not problem:
+        return {"retry": False, "steps": ["Checked the result"]}
+    if state["attempts"] <= MAX_RETRIES and state["turns"] < MAX_TURNS:
+        return {"retry": True, "steps": [f"Check: {problem}. Trying again"]}
+    if state.get("error"):
+        answer = f"I could not write a working query in {state['attempts']} attempts."
+    else:
+        answer = "I found no data for that."
+    return {"retry": False, "answer": answer, "steps": [f"Check: {problem}. Giving up"]}
+
+
 def after_runner(state: State) -> str:
+    if state.get("answer"):
+        return END
     # A search only fetched information, so the writer gets another turn.
-    ran_a_query = "sql" in state
-    finished = state.get("answer") or ran_a_query or state["turns"] >= MAX_TURNS
-    return END if finished else "writer"
+    return "verifier" if state["tool"] == "run_sql" else "writer"
+
+
+def after_verifier(state: State) -> str:
+    return "writer" if state["retry"] else END
 
 
 def build_graph():
@@ -122,9 +157,11 @@ def build_graph():
     graph.add_node("retrieve", retrieve)
     graph.add_node("writer", writer)
     graph.add_node("runner", runner)
+    graph.add_node("verifier", verifier)
     graph.add_edge(START, "planner")
     graph.add_conditional_edges("planner", after_planner, ["retrieve", END])
     graph.add_edge("retrieve", "writer")
     graph.add_edge("writer", "runner")
-    graph.add_conditional_edges("runner", after_runner, ["writer", END])
+    graph.add_conditional_edges("runner", after_runner, ["writer", "verifier", END])
+    graph.add_conditional_edges("verifier", after_verifier, ["writer", END])
     return graph.compile()

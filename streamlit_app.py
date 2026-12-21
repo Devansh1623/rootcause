@@ -21,12 +21,13 @@ def get_graph():
 
 def show(question: str, state: dict) -> None:
     if state.get("error"):
-        st.error(f"The query failed: {state['error']}")
+        with st.expander("Database error"):
+            st.text(state["error"])
     if state.get("answer"):
         st.markdown(state["answer"].replace("$", "\\$"))  # $ would start a formula
 
     rows = state.get("rows")
-    if rows is not None:
+    if rows is not None and not state.get("answer"):  # an answer replaces the table
         try:
             chart = choose_chart(question, rows)
         except Exception:  # a missing chart should not hide a good result
