@@ -172,7 +172,8 @@ def after_runner(state: State) -> str:
     if state.get("answer"):
         return END
     # A search only fetched information, so the writer gets another turn.
-    return "verifier" if state["tool"] == "run_sql" else "writer"
+    # Anything that was not a search counts as an attempt, so the retry limit applies.
+    return "writer" if state["tool"] == "search_schema" else "verifier"
 
 
 def after_verifier(state: State) -> str:
