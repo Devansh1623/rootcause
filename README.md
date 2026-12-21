@@ -48,6 +48,16 @@ Then start the app:
 streamlit run streamlit_app.py
 ```
 
+## How a question is answered
+
+A LangGraph state graph runs these steps:
+
+planner -> retrieve -> writer <-> runner -> verifier -> chart -> explainer
+
+The writer chooses a tool (`run_sql`, `search_schema` or `cannot_answer`), the
+runner carries it out, and the verifier sends a failed or empty query back at
+most twice.
+
 ## Safety
 
 Model-written SQL is parsed before it runs: one `SELECT` only, the store tables

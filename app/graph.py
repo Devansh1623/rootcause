@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 from app.context import build_context
 from app.db import run_query
 from app.llm import INSTRUCTIONS, get_model
-from app.tools import cannot_answer, frame_to_text, run_sql, search_schema
+from app.tools import (ROWS_SHOWN_TO_MODEL, cannot_answer, choose_chart, frame_to_text,
+                       run_sql, search_schema)
 
 MAX_RETRIES = 2  # a failed query is rewritten at most this many times
 MAX_TURNS = 5  # how many times the writer may call a tool for one question
@@ -27,6 +28,13 @@ Decide what kind of message this is:
 - data: it asks for figures, lists or comparisons from the store database.
 - why: it asks for the reason behind a change, such as why sales dropped.
 - off_topic: anything else, including requests to change or delete data.
+"""
+
+EXPLAINER_INSTRUCTIONS = """Answer the question from the query result in one to three short sentences,
+in plain English for a shop owner.
+- Use only figures that appear in the result. Do not calculate new ones.
+- Money is in Brazilian reais, written R$.
+- Do not guess why something happened and do not add outside facts.
 """
 
 
@@ -44,6 +52,7 @@ class State(TypedDict, total=False):
     attempts: int  # queries run so far
     tool: str  # the tool that just ran
     retry: bool
+    chart: dict | None
     sql: str
     rows: pd.DataFrame
     error: str
@@ -140,6 +149,25 @@ def verifier(state: State) -> State:
     return {"retry": False, "answer": answer, "steps": [f"Check: {problem}. Giving up"]}
 
 
+def chart(state: State) -> State:
+    try:
+        picked = choose_chart(state["question"], state["rows"])
+    except Exception:  # a missing chart must not hide a good result
+        picked = None
+    return {"chart": picked, "steps": [f"Chart: {picked['type'] if picked else 'none needed'}"]}
+
+
+def explainer(state: State) -> State:
+    content = f"Question: {state['question']}\nSQL:\n{state['sql']}\nResult:\n{frame_to_text(state['rows'])}"
+    if len(state["rows"]) > ROWS_SHOWN_TO_MODEL:
+        content += "Not all rows are shown. Say that you are describing only the first ones."
+    try:
+        reply = get_model().invoke([SystemMessage(EXPLAINER_INSTRUCTIONS), HumanMessage(content)])
+    except Exception:  # the table is still shown without a sentence about it
+        return {"steps": ["Could not write an explanation"]}
+    return {"answer": reply.text, "steps": ["Explained the result"]}
+
+
 def after_runner(state: State) -> str:
     if state.get("answer"):
         return END
@@ -148,7 +176,9 @@ def after_runner(state: State) -> str:
 
 
 def after_verifier(state: State) -> str:
-    return "writer" if state["retry"] else END
+    if state["retry"]:
+        return "writer"
+    return END if state.get("answer") else "chart"  # an answer here means we gave up
 
 
 def build_graph():
@@ -158,10 +188,14 @@ def build_graph():
     graph.add_node("writer", writer)
     graph.add_node("runner", runner)
     graph.add_node("verifier", verifier)
+    graph.add_node("chart", chart)
+    graph.add_node("explainer", explainer)
     graph.add_edge(START, "planner")
     graph.add_conditional_edges("planner", after_planner, ["retrieve", END])
     graph.add_edge("retrieve", "writer")
     graph.add_edge("writer", "runner")
     graph.add_conditional_edges("runner", after_runner, ["writer", "verifier", END])
-    graph.add_conditional_edges("verifier", after_verifier, ["writer", END])
+    graph.add_conditional_edges("verifier", after_verifier, ["writer", "chart", END])
+    graph.add_edge("chart", "explainer")
+    graph.add_edge("explainer", END)
     return graph.compile()

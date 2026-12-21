@@ -3,7 +3,6 @@ import streamlit as st
 
 from app.config import DATABASE_URL_AGENT, GEMINI_API_KEY, MAX_QUESTION_LENGTH, TODAY
 from app.graph import build_graph
-from app.tools import choose_chart
 
 st.set_page_config(page_title="RootCause")
 st.title("RootCause")
@@ -19,19 +18,17 @@ def get_graph():
     return build_graph()
 
 
-def show(question: str, state: dict) -> None:
+def show(state: dict) -> None:
     if state.get("error"):
         with st.expander("Database error"):
             st.text(state["error"])
     if state.get("answer"):
         st.markdown(state["answer"].replace("$", "\\$"))  # $ would start a formula
 
+    # Without a retry to spare, a failed or empty result has nothing to draw.
     rows = state.get("rows")
-    if rows is not None and not state.get("answer"):  # an answer replaces the table
-        try:
-            chart = choose_chart(question, rows)
-        except Exception:  # a missing chart should not hide a good result
-            chart = None
+    if rows is not None and state.get("retry") is False and not rows.empty:
+        chart = state.get("chart")
         if chart and chart["type"] == "bar":
             st.bar_chart(rows, x=chart["x"], y=chart["y"], sort=False)
         elif chart:
@@ -64,4 +61,4 @@ if asked and question.strip():
     except Exception as error:  # network, quota or key problems
         st.error(f"Something went wrong: {error}")
         st.stop()
-    show(question, state)
+    show(state)

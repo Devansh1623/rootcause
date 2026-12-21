@@ -11,6 +11,7 @@ Rules:
 - Call run_sql with exactly one SELECT query.
 - Use only the tables and columns described below, and follow the business definitions.
 - Today is {TODAY}. Work out "last month" and similar from that date.
+- Never include orders dated after today, even if a question covers the whole year.
 - When the question names several periods, return one row for each period.
 - If you need a table or definition that is not shown, call search_schema.
 - If the question cannot be answered from these tables, call cannot_answer.
