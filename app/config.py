@@ -9,6 +9,8 @@ load_dotenv(ROOT / ".env", override=True)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+EMBEDDING_MODEL = "gemini-embedding-2"
+EMBEDDING_SIZE = 768  # pgvector indexes allow at most 2000
 
 # Two database users, created by scripts/setup_roles.py.
 DATABASE_URL_AGENT = os.getenv("DATABASE_URL_AGENT", "")  # reads the store only

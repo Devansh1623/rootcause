@@ -24,6 +24,7 @@ Put your API key in `GEMINI_API_KEY` and Neon's connection string in
 python scripts/load_postgres.py
 python scripts/add_keys.py
 python scripts/setup_roles.py
+python scripts/embed.py
 ```
 
 - `load_postgres.py` recreates the `store` schema from eight CSV files. The
@@ -32,6 +33,8 @@ python scripts/setup_roles.py
 - `setup_roles.py` creates two users: `agent_ro`, which can only read the store
   and runs the model's SQL, and `app_rw`, which writes the app's own tables.
   Run it again after reloading the data.
+- `embed.py` embeds the table descriptions, definitions and examples in
+  `knowledge/` and stores the vectors in Postgres with pgvector.
 
 Then start the app:
 
