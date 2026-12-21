@@ -1,0 +1,50 @@
+# What business words mean in this store.
+- name: revenue
+  text: >
+    Revenue (also called sales or turnover) is SUM(order_items.price), leaving out
+    orders whose order_status is 'canceled' or 'unavailable'. Freight is not revenue.
+    Do not use payment_value for revenue. Revenue is dated by order_purchase_timestamp.
+
+- name: customers
+  text: >
+    A customer is a person, identified by customer_unique_id. customer_id is new for
+    every order, so never count customer_id to count people.
+
+- name: repeat customer
+  text: >
+    A repeat (returning, loyal) customer is a customer_unique_id with more than one order.
+
+- name: orders
+  text: >
+    Number of orders means COUNT(DISTINCT order_id) from orders, leaving out
+    'canceled' and 'unavailable' unless the question asks about them.
+
+- name: average order value
+  text: >
+    Average order value (AOV, basket size) is revenue divided by the number of
+    distinct orders that have items.
+
+- name: late delivery
+  text: >
+    A delivery is late when order_delivered_customer_date::date is after
+    order_estimated_delivery_date::date. Only orders with a delivery date count.
+
+- name: delivery time
+  text: >
+    Delivery time in days is the delivery date minus the purchase date.
+
+- name: category name
+  text: >
+    Show categories in English: LEFT JOIN category_translation and use
+    COALESCE(product_category_name_english, product_category_name, 'unknown').
+
+- name: region
+  text: >
+    Region means the customer's state (customers.customer_state), a two-letter code:
+    SP is Sao Paulo, RJ Rio de Janeiro, MG Minas Gerais, RS Rio Grande do Sul,
+    PR Parana, SC Santa Catarina, BA Bahia.
+
+- name: data range
+  text: >
+    Usable data runs from January 2017 to August 2018. Months in 2016 and from
+    September 2018 have very few orders, so do not compare them with other months.

@@ -1,0 +1,52 @@
+# Worked examples shown to the model. Keep these different from the test questions.
+- question: How many orders were placed each month in 2017?
+  sql: |
+    SELECT to_char(order_purchase_timestamp, 'YYYY-MM') AS month,
+           COUNT(DISTINCT order_id) AS orders
+    FROM orders
+    WHERE order_status NOT IN ('canceled', 'unavailable')
+      AND order_purchase_timestamp >= '2017-01-01'
+      AND order_purchase_timestamp < '2018-01-01'
+    GROUP BY month ORDER BY month
+
+- question: Which 3 sellers states shipped the most items?
+  sql: |
+    SELECT s.seller_state, COUNT(*) AS items
+    FROM order_items oi JOIN sellers s ON s.seller_id = oi.seller_id
+    GROUP BY s.seller_state ORDER BY items DESC LIMIT 3
+
+- question: What share of payments used each payment method?
+  sql: |
+    SELECT payment_type,
+           ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS percent
+    FROM order_payments GROUP BY payment_type ORDER BY percent DESC
+
+- question: What is the average delivery time in days for each customer state?
+  sql: |
+    SELECT c.customer_state,
+           ROUND(AVG(o.order_delivered_customer_date::date - o.order_purchase_timestamp::date), 1) AS days
+    FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+    WHERE o.order_delivered_customer_date IS NOT NULL
+    GROUP BY c.customer_state ORDER BY days DESC
+
+- question: What was the average order value in the first quarter of 2018?
+  sql: |
+    SELECT ROUND(SUM(oi.price) / COUNT(DISTINCT o.order_id), 2) AS average_order_value
+    FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= '2018-01-01'
+      AND o.order_purchase_timestamp < '2018-04-01'
+
+- question: How does each month's revenue compare with the month before in 2018?
+  sql: |
+    WITH monthly AS (
+      SELECT date_trunc('month', o.order_purchase_timestamp) AS month, SUM(oi.price) AS revenue
+      FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+      WHERE o.order_status NOT IN ('canceled', 'unavailable')
+        AND o.order_purchase_timestamp >= '2018-01-01'
+        AND o.order_purchase_timestamp < '2018-09-01'
+      GROUP BY month
+    )
+    SELECT to_char(month, 'YYYY-MM') AS month, revenue,
+           revenue - LAG(revenue) OVER (ORDER BY month) AS change
+    FROM monthly ORDER BY month

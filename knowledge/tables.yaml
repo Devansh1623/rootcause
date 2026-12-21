@@ -1,0 +1,64 @@
+# One entry per table. The text is embedded and searched, then sent to the model.
+- name: orders
+  text: |
+    orders: one row per order.
+    Columns: order_id, customer_id, order_status (delivered, shipped, canceled,
+    unavailable, invoiced, processing, created, approved),
+    order_purchase_timestamp, order_approved_at, order_delivered_carrier_date,
+    order_delivered_customer_date, order_estimated_delivery_date.
+    Use for order counts, dates, status and delivery time.
+    Joins: order_items, order_payments and order_reviews on order_id;
+    customers on customer_id.
+
+- name: order_items
+  text: |
+    order_items: one row per item in an order.
+    Columns: order_id, order_item_id (1, 2, 3 inside one order), product_id,
+    seller_id, shipping_limit_date, price, freight_value.
+    Use for revenue, sales, item counts and shipping cost.
+    Joins: orders on order_id, products on product_id, sellers on seller_id.
+
+- name: customers
+  text: |
+    customers: one row per order's customer record.
+    Columns: customer_id (new for every order), customer_unique_id (the person),
+    customer_zip_code_prefix, customer_city, customer_state (two letters, such as SP).
+    Use for number of customers, repeat buyers and sales by city or state.
+    Joins: orders on customer_id.
+
+- name: products
+  text: |
+    products: one row per product. Products have no names.
+    Columns: product_id, product_category_name (Portuguese, may be empty),
+    product_photos_qty, product_weight_g.
+    Use for anything by product or category.
+    Joins: order_items on product_id; category_translation on product_category_name.
+
+- name: category_translation
+  text: |
+    category_translation: English names of product categories.
+    Columns: product_category_name, product_category_name_english.
+    Joins: products on product_category_name (use LEFT JOIN, some are missing).
+
+- name: sellers
+  text: |
+    sellers: one row per seller.
+    Columns: seller_id, seller_zip_code_prefix, seller_city, seller_state.
+    Use for anything about sellers or where goods ship from.
+    Joins: order_items on seller_id.
+
+- name: order_payments
+  text: |
+    order_payments: one row per payment; an order can have several.
+    Columns: order_id, payment_sequential, payment_type (credit_card, boleto,
+    voucher, debit_card, not_defined), payment_installments, payment_value.
+    Use for payment methods and installments.
+    Joins: orders on order_id.
+
+- name: order_reviews
+  text: |
+    order_reviews: customer reviews of orders.
+    Columns: review_id, order_id, review_score (1 to 5), review_creation_date,
+    review_answer_timestamp.
+    Use for ratings and satisfaction.
+    Joins: orders on order_id.
