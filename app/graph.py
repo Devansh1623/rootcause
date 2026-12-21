@@ -7,12 +7,16 @@ from operator import add
 from typing import Annotated, Literal, TypedDict
 
 import pandas as pd
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
+from app.context import build_context
 from app.db import run_query
-from app.llm import get_model, question_to_sql
+from app.llm import INSTRUCTIONS, get_model
+from app.tools import cannot_answer, frame_to_text, run_sql, search_schema
+
+MAX_TURNS = 4  # how many times the writer may call a tool for one question
 
 PLANNER_INSTRUCTIONS = """You plan the work for a data analyst of an online store.
 The store database has orders, order items, products, categories, customers,
@@ -34,6 +38,8 @@ class State(TypedDict, total=False):
     question: str
     kind: str
     plan: str
+    messages: list[AnyMessage]  # the writer's conversation so far
+    turns: int
     sql: str
     rows: pd.DataFrame
     error: str
@@ -52,26 +58,73 @@ def planner(state: State) -> State:
     return update
 
 
-def query(state: State) -> State:
-    sql = question_to_sql(state["question"])
-    if sql == "CANNOT_ANSWER":
-        return {"answer": "I can't answer that from the store data.", "steps": ["No query possible"]}
-    try:
-        safe_sql, rows = run_query(sql)
-    except Exception as error:
-        return {"sql": sql, "error": str(error), "steps": ["The query failed"]}
-    return {"sql": safe_sql, "rows": rows, "steps": [f"Ran the query: {len(rows)} rows"]}
+def retrieve(state: State) -> State:
+    system = INSTRUCTIONS + "\n" + build_context(state["question"])
+    request = f"{state['question']}\n\nPlan: {state['plan']}"
+    return {"messages": [SystemMessage(system), HumanMessage(request)], "turns": 0,
+            "steps": ["Looked up the relevant tables and definitions"]}
+
+
+def writer(state: State) -> State:
+    """The model chooses a tool: write and run SQL, look something up, or give up."""
+    model = get_model().bind_tools([run_sql, search_schema, cannot_answer], tool_choice="any")
+    reply = model.invoke(state["messages"])
+    return {"messages": state["messages"] + [reply], "turns": state["turns"] + 1}
+
+
+def runner(state: State) -> State:
+    """Carry out the tool the writer asked for and send the result back."""
+    calls = state["messages"][-1].tool_calls
+    if not calls:
+        return {"answer": "I could not write a query for that.", "steps": ["No tool was chosen"]}
+
+    name, arguments = calls[0]["name"], calls[0]["args"]
+    if name == "cannot_answer":
+        result = "noted"
+        update = {"answer": f"I can't answer that from the store data. {arguments.get('reason', '')}",
+                  "steps": ["The writer said the data cannot answer this"]}
+    elif name == "search_schema":
+        result = search_schema.invoke(arguments)
+        update = {"steps": [f"Searched the schema for: {arguments.get('query', '')}"]}
+        if state["turns"] >= MAX_TURNS:
+            update["answer"] = "I kept searching and did not reach a query. Try asking more simply."
+    else:
+        sql = arguments.get("sql", "")
+        try:
+            safe_sql, rows = run_query(sql)
+            result = frame_to_text(rows) if len(rows) else "The query returned no rows."
+            update = {"sql": safe_sql, "rows": rows, "error": "",
+                      "steps": [f"Ran the query: {len(rows)} rows"]}
+        except Exception as error:  # refused by the safety check, or a database error
+            result = f"Error: {error}"
+            update = {"sql": sql, "rows": None, "error": str(error), "steps": ["The query failed"]}
+
+    # Every tool call must get a reply, even extra ones that were not run.
+    replies = [ToolMessage(result, tool_call_id=calls[0]["id"])]
+    replies += [ToolMessage("Not run: one tool at a time.", tool_call_id=c["id"]) for c in calls[1:]]
+    return update | {"messages": state["messages"] + replies}
 
 
 def after_planner(state: State) -> str:
-    return "query" if state["kind"] == "data" else END
+    return "retrieve" if state["kind"] == "data" else END
+
+
+def after_runner(state: State) -> str:
+    # A search only fetched information, so the writer gets another turn.
+    ran_a_query = "sql" in state
+    finished = state.get("answer") or ran_a_query or state["turns"] >= MAX_TURNS
+    return END if finished else "writer"
 
 
 def build_graph():
     graph = StateGraph(State)
     graph.add_node("planner", planner)
-    graph.add_node("query", query)
+    graph.add_node("retrieve", retrieve)
+    graph.add_node("writer", writer)
+    graph.add_node("runner", runner)
     graph.add_edge(START, "planner")
-    graph.add_conditional_edges("planner", after_planner, ["query", END])
-    graph.add_edge("query", END)
+    graph.add_conditional_edges("planner", after_planner, ["retrieve", END])
+    graph.add_edge("retrieve", "writer")
+    graph.add_edge("writer", "runner")
+    graph.add_conditional_edges("runner", after_runner, ["writer", END])
     return graph.compile()
