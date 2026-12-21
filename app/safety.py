@@ -3,7 +3,7 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
-from app.config import MAX_ROWS
+from app.config import MAX_ROWS, TODAY
 
 ALLOWED_TABLES = {
     "customers", "sellers", "category_translation", "products",
@@ -14,6 +14,10 @@ ALLOWED_TABLES = {
 # Anything it does not know is refused unless listed here. That covers
 # dangerous ones such as pg_sleep, set_config and query_to_xml.
 ALLOWED_OTHER_FUNCTIONS = {"age"}
+
+# The data is from 2016 to 2018, so the real date would give wrong answers.
+REAL_CLOCK = (exp.CurrentDate, exp.CurrentTimestamp, exp.CurrentTime, exp.Localtime, exp.Localtimestamp)
+REAL_CLOCK_WORDS = {"now", "today", "yesterday", "tomorrow"}  # Postgres reads these as dates
 
 # Recognised functions that would reveal details of the server.
 BLOCKED_FUNCTIONS = (exp.CurrentUser, exp.SessionUser, exp.CurrentSchema, exp.CurrentVersion)
@@ -45,6 +49,7 @@ def check_sql(sql: str) -> str:
 
     _check_tables(query)
     _check_functions(query)
+    _check_clock(query)
 
     # Add a row limit, or lower one that is too high.
     limit = query.args.get("limit")
@@ -74,3 +79,18 @@ def _check_functions(query: exp.Query) -> None:
             raise UnsafeSQL(f"Function not allowed: {function.sql(dialect='postgres')}")
         if isinstance(function, exp.Anonymous) and function.name.lower() not in ALLOWED_OTHER_FUNCTIONS:
             raise UnsafeSQL(f"Function not allowed: {function.name}")
+
+
+def _check_clock(query: exp.Query) -> None:
+    uses_clock = query.find(*REAL_CLOCK) is not None
+    uses_clock |= any(
+        literal.is_string and literal.this.strip().lower() in REAL_CLOCK_WORDS
+        for literal in query.find_all(exp.Literal)
+    )
+    # age(x) with one argument counts from the real date.
+    uses_clock |= any(
+        function.name.lower() == "age" and len(function.expressions) != 2
+        for function in query.find_all(exp.Anonymous)
+    )
+    if uses_clock:
+        raise UnsafeSQL(f"Do not use the real date or time. Today is '{TODAY}': write that date.")
