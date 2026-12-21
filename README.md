@@ -38,6 +38,16 @@ query's plan before and after:
 python scripts/add_keys.py
 ```
 
+Last, create the two database users. Run it again after reloading the data.
+
+```powershell
+python scripts/setup_roles.py
+```
+
+- `agent_ro` can only read the store tables, with a 5 second query limit. SQL
+  written by the model will run as this user.
+- `app_rw` can write the app's own tables and cannot read the store.
+
 ## Data
 
 [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce),
