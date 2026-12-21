@@ -19,6 +19,9 @@ DATABASE_URL_APP = os.getenv("DATABASE_URL_APP", "")  # the app's own tables
 # The data is old, so "today" is a fixed date inside it.
 TODAY = "2018-08-31"
 
+# Retrieved tables, definitions and examples. Off only to measure their effect.
+USE_CONTEXT = os.getenv("USE_CONTEXT", "true").lower() == "true"
+
 MAX_ROWS = 200
 QUERY_TIMEOUT_SECONDS = 5
 MAX_QUESTION_LENGTH = 300
