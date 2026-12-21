@@ -19,6 +19,18 @@ python scripts/load_sqlite.py
 streamlit run streamlit_app.py
 ```
 
+## Load Postgres
+
+Create a free [Neon](https://neon.com) project, put its connection string in
+`DATABASE_URL_OWNER` in `.env`, then run:
+
+```powershell
+python scripts/load_postgres.py
+```
+
+This recreates the `store` schema and copies eight CSV files into it. The
+geolocation file and the review comments are left out.
+
 ## Data
 
 [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce),
