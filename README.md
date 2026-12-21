@@ -31,6 +31,13 @@ python scripts/load_postgres.py
 This recreates the `store` schema and copies eight CSV files into it. The
 geolocation file and the review comments are left out.
 
+Then add the primary keys, foreign keys and indexes. The script also prints one
+query's plan before and after:
+
+```powershell
+python scripts/add_keys.py
+```
+
 ## Data
 
 [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce),
