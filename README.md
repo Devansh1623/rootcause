@@ -36,6 +36,12 @@ python scripts/embed.py
 - `embed.py` embeds the table descriptions, definitions and examples in
   `knowledge/` and stores the vectors in Postgres with pgvector.
 
+To see what gets retrieved for a question:
+
+```powershell
+python -m app.rag "Do late parcels get worse ratings?"
+```
+
 Then start the app:
 
 ```powershell
