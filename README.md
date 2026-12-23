@@ -74,6 +74,23 @@ into "more orders were late" and "scores changed within each group".
 
 The explanation says what the change is associated with, not what caused it.
 
+## Deploy
+
+The database is built once from your computer with the scripts above. The server
+only needs to run the app, on [Streamlit Community Cloud](https://share.streamlit.io):
+
+1. Create an app from this repository, branch `main`, file `streamlit_app.py`.
+2. Under advanced settings choose Python 3.11 and paste the secrets:
+
+```toml
+GEMINI_API_KEY = "..."
+DATABASE_URL_AGENT = "..."
+DATABASE_URL_APP = "..."
+```
+
+Do not give the server `DATABASE_URL_OWNER`. The app sleeps after 12 hours
+without visitors and takes a moment to wake.
+
 ## Safety
 
 Model-written SQL is parsed before it runs: one `SELECT` only, the store tables

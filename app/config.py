@@ -3,9 +3,14 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from streamlit import secrets
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env", override=True)
+# On Streamlit Community Cloud the settings are "secrets" instead of a .env file.
+# Loading them sets each one as an environment variable. Without a secrets file
+# this does nothing.
+secrets.load_if_toml_exists()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
