@@ -1,4 +1,4 @@
-"""Embed the files in knowledge/ and store them in Postgres with pgvector.
+"""Embed the files in knowledge/ (and its documents) and store them with pgvector.
 
 Run after setup_roles.py, and again whenever knowledge/ changes:
     python scripts/embed.py
@@ -14,12 +14,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app.config import DATABASE_URL_APP, EMBEDDING_SIZE  # noqa: E402  (also loads .env)
+from app.documents import all_chunks  # noqa: E402
 from app.rag import embed_documents, to_vector  # noqa: E402
 
 TABLE = f"""
 CREATE TABLE IF NOT EXISTS app.documents (
     id        bigserial PRIMARY KEY,
-    kind      text NOT NULL,          -- table, definition or example
+    kind      text NOT NULL,          -- table, definition, example, document or lesson
     name      text NOT NULL,
     content   text NOT NULL,          -- what the model is shown
     embedding vector({EMBEDDING_SIZE}) NOT NULL,
@@ -46,6 +47,8 @@ def collect() -> list[tuple[str, str, str, str]]:
         content = f"Question: {item['question']}\nSQL:\n{item['sql'].strip()}"
         # An example is found by its question, not by its SQL.
         entries.append(("example", item["question"], item["question"], content))
+    for source, text in all_chunks():
+        entries.append(("document", source, text, text))
     return entries
 
 
@@ -65,7 +68,7 @@ def main() -> None:
         connection.execute("SET search_path TO app, public")
         connection.execute(TABLE)
         # Delete and insert in one transaction, so search never sees a half-filled table.
-        connection.execute("DELETE FROM app.documents WHERE kind IN ('table', 'definition', 'example')")
+        connection.execute("DELETE FROM app.documents WHERE kind IN ('table', 'definition', 'example', 'document')")
         for (kind, name, _, content), vector in zip(entries, vectors):
             connection.execute(
                 "INSERT INTO app.documents (kind, name, content, embedding) VALUES (%s, %s, %s, %s::vector)",

@@ -11,7 +11,8 @@ from app.store import log_question, take_question_slot
 
 st.title("RootCause")
 st.caption(f"Ask about the Olist store data. 'Today' is {TODAY}. "
-           "Try: Show revenue by month in 2018. Why did sales drop in December 2017?")
+           "Try: Show revenue by month in 2018. Why did sales drop in December 2017? "
+           "How long does a customer have to return an item?")
 
 if not (GEMINI_API_KEY and DATABASE_URL_AGENT and DATABASE_URL_APP):
     st.error("Set GEMINI_API_KEY, DATABASE_URL_AGENT and DATABASE_URL_APP (see the README), then restart.")
@@ -64,6 +65,11 @@ def show(state: dict) -> None:
             st.text(state["error"])
     if state.get("answer"):
         st.markdown(money_safe(state["answer"]))
+    if state.get("sources"):
+        with st.expander("Sources", expanded=True):
+            for number, name, text in state["sources"]:
+                st.markdown(f"**[{number}] {name}**")
+                st.caption(money_safe(text))
 
     # A failed or empty result has nothing to draw.
     rows = state.get("rows")

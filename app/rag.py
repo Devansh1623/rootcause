@@ -47,7 +47,7 @@ ORDER BY embedding <=> %(vector)s::vector
 LIMIT %(limit)s
 """
 
-HOW_MANY = {"table": 4, "definition": 4, "example": 2, "lesson": 3}
+HOW_MANY = {"table": 4, "definition": 4, "example": 2, "lesson": 3, "document": 3}
 
 
 def search(question: str) -> dict[str, list[tuple[str, str, float]]]:

@@ -99,7 +99,7 @@ def unsupported_numbers(explanation: str, texts: list[str], rows: pd.DataFrame |
                 known.append(abs(float(value)))
 
     missing = []
-    text = re.sub(r"\bID-\d+\b", "", explanation)  # labels for hidden IDs
+    text = re.sub(r"\bID-\d+\b|\[[\d, ]+\]", "", explanation)  # ID labels and citation marks
     for match in NUMBER.finditer(text):
         figure, percent, word, letter = match.groups()
         scale = SCALE.get((word or letter or "").lower(), 1)

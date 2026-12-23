@@ -15,8 +15,10 @@ from pydantic import BaseModel, Field
 from app.config import MAX_QUESTION_LENGTH, TODAY, USE_GUARDRAILS
 from app.context import build_context
 from app.db import run_query
+from app.documents import cited_numbers
 from app.guardrails import check_question, mask_ids, mask_text, unsupported_numbers
 from app.llm import INSTRUCTIONS, get_model
+from app.rag import search
 from app.rootcause import CannotCompare, Comparison, investigate
 from app.tools import (ROWS_SHOWN_TO_MODEL, cannot_answer, choose_chart, frame_to_text,
                        run_sql, search_schema)
@@ -31,6 +33,8 @@ sellers, payments and review scores.
 Decide what kind of message this is:
 - data: it asks for figures, lists or comparisons from the store database.
 - why: it asks for the reason behind a change, such as why sales dropped.
+- policy: it asks what the store's written policies or guidelines say (returns,
+  refunds, delivery promises, rules for sellers), not for figures.
 - off_topic: anything else, including requests to change or delete data.
 - unclear: it is about the store, but you cannot tell what to fetch, such as
   "how are we doing?" or "show me the best ones" with nothing earlier to go on.
@@ -70,9 +74,19 @@ CAUSE_INSTRUCTIONS = """Explain a change to a shop owner in three to five short 
 - If there is a Context fact, include it in plain words.
 """
 
+POLICY_INSTRUCTIONS = """Answer from the numbered extracts of the store's documents.
+- Use only what the extracts say. If they do not answer the question, reply exactly: NOT FOUND
+- After each statement, put the number of the extract it came from, like [1].
+- Two or three short sentences.
+"""
+
+# Extracts less similar than this to the question are not worth showing the model.
+MIN_SIMILARITY = 0.6
+NOT_IN_DOCUMENTS = "The store's documents do not say."
+
 
 class Plan(BaseModel):
-    kind: Literal["data", "why", "off_topic", "unclear"]
+    kind: Literal["data", "why", "policy", "off_topic", "unclear"]
     plan: str = Field(description="One short sentence: what to fetch")
     standalone: str = Field(description="The question, complete without the earlier conversation")
     ask: str = Field(default="", description="Only when unclear: the one question to ask back")
@@ -91,6 +105,7 @@ class State(TypedDict, total=False):
     retry: bool
     chart: dict | None
     report: dict  # facts and tables for a why question
+    sources: list[tuple[int, str, str]]  # (number, name, text) cited by a policy answer
     sql: str
     rows: pd.DataFrame
     error: str
@@ -200,12 +215,33 @@ def cause_writer(state: State) -> State:
     return {"answer": text, "steps": [step]} if text else {"steps": [step]}
 
 
+def librarian(state: State) -> State:
+    """Policy questions: find the closest extracts and answer from them, with citations."""
+    close = [(name, text) for name, text, similarity in search(state["question"])["document"]
+             if similarity >= MIN_SIMILARITY]
+    if not close:
+        return {"answer": NOT_IN_DOCUMENTS, "steps": ["Found nothing relevant in the documents"]}
+    extracts = [(number, name, text) for number, (name, text) in enumerate(close, start=1)]
+    shown = "\n".join(f"[{number}] ({name}) {text}" for number, name, text in extracts)
+    messages = [SystemMessage(POLICY_INSTRUCTIONS),
+                HumanMessage(f"Question: {state['question']}\nExtracts:\n{shown}")]
+    answer, step = write_checked(messages, [state["question"], shown])
+    if "NOT FOUND" in answer:
+        return {"answer": NOT_IN_DOCUMENTS, "steps": ["The documents do not cover this"]}
+    cited = cited_numbers(answer, len(extracts))
+    if not cited:  # without a valid citation, show the extracts and let the person read them
+        return {"answer": "Here is what the documents say on this.", "sources": extracts,
+                "steps": [step if not answer else "Answer had no valid citation"]}
+    return {"answer": answer, "sources": [e for e in extracts if e[0] in cited],
+            "steps": [f"Answered from the documents ({len(cited)} cited)"]}
+
+
 def after_guard(state: State) -> str:
     return END if state.get("answer") else "planner"
 
 
 def after_planner(state: State) -> str:
-    return {"data": "retrieve", "why": "investigator"}.get(state["kind"], END)
+    return {"data": "retrieve", "why": "investigator", "policy": "librarian"}.get(state["kind"], END)
 
 
 def after_investigator(state: State) -> str:
@@ -305,9 +341,11 @@ def build_graph(explain: bool = True):
     graph.add_node("explainer", explainer)
     graph.add_node("investigator", investigator)
     graph.add_node("cause_writer", cause_writer)
+    graph.add_node("librarian", librarian)
     graph.add_edge(START, "guard")
     graph.add_conditional_edges("guard", after_guard, ["planner", END])
-    graph.add_conditional_edges("planner", after_planner, ["retrieve", "investigator", END])
+    graph.add_conditional_edges("planner", after_planner, ["retrieve", "investigator", "librarian", END])
+    graph.add_edge("librarian", END)
     graph.add_conditional_edges("investigator", after_investigator, ["cause_writer", END])
     graph.add_edge("cause_writer", END)
     graph.add_edge("retrieve", "writer")
