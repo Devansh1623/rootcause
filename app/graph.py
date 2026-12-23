@@ -12,9 +12,10 @@ from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, Too
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
-from app.config import TODAY
+from app.config import TODAY, USE_GUARDRAILS
 from app.context import build_context
 from app.db import run_query
+from app.guardrails import check_question, mask_ids, mask_text
 from app.llm import INSTRUCTIONS, get_model
 from app.rootcause import CannotCompare, Comparison, investigate
 from app.tools import (ROWS_SHOWN_TO_MODEL, cannot_answer, choose_chart, frame_to_text,
@@ -81,6 +82,14 @@ class State(TypedDict, total=False):
     steps: Annotated[list[str], add]  # add: new steps are appended, not replaced
 
 
+def guard(state: State) -> State:
+    """Refuse obvious attempts to misuse the model before spending a call on them."""
+    reason = check_question(state["question"]) if USE_GUARDRAILS else ""
+    if reason:
+        return {"kind": "refused", "answer": reason, "steps": ["Refused by the input check"]}
+    return {}
+
+
 def planner(state: State) -> State:
     model = get_model().with_structured_output(Plan)
     plan = model.invoke([SystemMessage(PLANNER_INSTRUCTIONS), HumanMessage(state["question"])])
@@ -124,6 +133,7 @@ def runner(state: State) -> State:
         sql = arguments.get("sql", "")
         try:
             safe_sql, rows = run_query(sql)
+            rows = mask_ids(rows)  # before the model, the screen or a log sees them
             result = frame_to_text(rows) if len(rows) else (
                 "The query returned no rows. Check the dates and the filter values.")
             update = {"sql": safe_sql, "rows": rows, "error": "",
@@ -163,6 +173,10 @@ def cause_writer(state: State) -> State:
     except Exception:  # the facts are still shown
         return {"steps": ["Could not write an explanation"]}
     return {"answer": reply.text, "steps": ["Explained the findings"]}
+
+
+def after_guard(state: State) -> str:
+    return END if state.get("answer") else "planner"
 
 
 def after_planner(state: State) -> str:
@@ -207,7 +221,8 @@ def chart(state: State) -> State:
 
 
 def explainer(state: State) -> State:
-    content = f"Question: {state['question']}\nSQL:\n{state['sql']}\nResult:\n{frame_to_text(state['rows'])}"
+    content = (f"Question: {state['question']}\nSQL:\n{mask_text(state['sql'])}\n"
+               f"Result:\n{frame_to_text(state['rows'])}")
     if len(state["rows"]) > ROWS_SHOWN_TO_MODEL:
         content += "Not all rows are shown. Say that you are describing only the first ones."
     try:
@@ -233,6 +248,7 @@ def after_verifier(state: State) -> str:
 
 def build_graph():
     graph = StateGraph(State)
+    graph.add_node("guard", guard)
     graph.add_node("planner", planner)
     graph.add_node("retrieve", retrieve)
     graph.add_node("writer", writer)
@@ -242,7 +258,8 @@ def build_graph():
     graph.add_node("explainer", explainer)
     graph.add_node("investigator", investigator)
     graph.add_node("cause_writer", cause_writer)
-    graph.add_edge(START, "planner")
+    graph.add_edge(START, "guard")
+    graph.add_conditional_edges("guard", after_guard, ["planner", END])
     graph.add_conditional_edges("planner", after_planner, ["retrieve", "investigator", END])
     graph.add_conditional_edges("investigator", after_investigator, ["cause_writer", END])
     graph.add_edge("cause_writer", END)

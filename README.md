@@ -25,6 +25,7 @@ python scripts/load_postgres.py
 python scripts/add_keys.py
 python scripts/setup_roles.py
 python scripts/embed.py
+python scripts/setup_app.py
 ```
 
 - `load_postgres.py` recreates the `store` schema from eight CSV files. The
@@ -78,6 +79,17 @@ The explanation says what the change is associated with, not what caused it.
 Model-written SQL is parsed before it runs: one `SELECT` only, the store tables
 only, known functions only, and at most 200 rows. It then runs in a read-only
 transaction with a 5 second limit, as a user that has no permission to write.
+
+Around that:
+
+- Obvious prompt-injection attempts and over-long questions are refused.
+- ID values in results are replaced by `ID-1`, `ID-2` before the model, the
+  screen or the log sees them. This is best effort: it looks for long runs of
+  hex characters.
+- A visitor may ask 5 questions a minute, and the demo answers 40 a day.
+
+Set `USE_GUARDRAILS=false` to turn off the input check and the number check when
+measuring their effect. The SQL checker and the read-only user cannot be turned off.
 
 ## Data
 

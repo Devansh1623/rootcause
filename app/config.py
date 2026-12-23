@@ -22,6 +22,10 @@ TODAY = "2018-08-31"
 # Retrieved tables, definitions and examples. Off only to measure their effect.
 USE_CONTEXT = os.getenv("USE_CONTEXT", "true").lower() == "true"
 
+# Input filter and number check. The SQL checker and read-only user are always on.
+USE_GUARDRAILS = os.getenv("USE_GUARDRAILS", "true").lower() == "true"
+DAILY_CAP = int(os.getenv("DAILY_CAP", "40"))  # public questions per day
+
 MAX_ROWS = 200
 QUERY_TIMEOUT_SECONDS = 5
 MAX_QUESTION_LENGTH = 300
