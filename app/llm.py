@@ -13,6 +13,8 @@ Rules:
 - Today is {TODAY}. Work out "last month" and similar from that date.
   Write dates as text such as '{TODAY}'. Never use NOW() or CURRENT_DATE.
 - Never include orders dated after today, even if a question covers the whole year.
+- The query must return the figures asked for. Never run a query only to work out
+  a date: write the dates into the query yourself.
 - When the question names several periods, return one row for each period.
 - If you need a table or definition that is not shown, call search_schema.
 - If the question cannot be answered from these tables, call cannot_answer.
