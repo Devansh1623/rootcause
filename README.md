@@ -60,7 +60,8 @@ runner carries it out, and the verifier sends a failed or empty query back at
 most twice.
 
 Follow-up questions work too: the planner sees the last three exchanges and
-rewrites "and in 2017?" into a full question.
+rewrites "and in 2017?" into a full question. When a question is too vague to
+answer, it asks one question back.
 
 ## "Why" questions
 

@@ -32,6 +32,12 @@ Decide what kind of message this is:
 - data: it asks for figures, lists or comparisons from the store database.
 - why: it asks for the reason behind a change, such as why sales dropped.
 - off_topic: anything else, including requests to change or delete data.
+- unclear: it is about the store, but you cannot tell what to fetch, such as
+  "how are we doing?" or "show me the best ones" with nothing earlier to go on.
+  Put one short question in ask. Do not ask when a sensible default exists:
+  no period means all the data, and "best" category means by revenue.
+
+If your last answer was a question, the new message replies to it.
 
 If the message is a follow-up to the earlier conversation ("and in 2017?",
 "what about by state?"), write standalone as the full question it means.
@@ -66,9 +72,10 @@ CAUSE_INSTRUCTIONS = """Explain a change to a shop owner in three to five short 
 
 
 class Plan(BaseModel):
-    kind: Literal["data", "why", "off_topic"]
+    kind: Literal["data", "why", "off_topic", "unclear"]
     plan: str = Field(description="One short sentence: what to fetch")
     standalone: str = Field(description="The question, complete without the earlier conversation")
+    ask: str = Field(default="", description="Only when unclear: the one question to ask back")
 
 
 class State(TypedDict, total=False):
@@ -112,6 +119,8 @@ def planner(state: State) -> State:
         update["steps"].insert(0, f"Read as: {update['question']}")
     if plan.kind == "off_topic":
         update["answer"] = "I can only answer questions about the store data, and I never change it."
+    elif plan.kind == "unclear":  # ask the person; their reply comes with this as history
+        update["answer"] = plan.ask.strip() or "Could you say which figures you mean?"
     return update
 
 
