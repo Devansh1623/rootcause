@@ -15,6 +15,12 @@ def _plain(value):
     return value
 
 
+def cannot_connect(error: Exception) -> bool:
+    """True when the database was never reached. The message then names the server
+    and user, and rewriting the SQL would not help."""
+    return isinstance(error, psycopg.OperationalError) and error.sqlstate is None
+
+
 def run_query(sql: str) -> tuple[str, pd.DataFrame]:
     """Check the SQL, run it, and return the final SQL with its rows."""
     safe_sql = check_sql(sql)

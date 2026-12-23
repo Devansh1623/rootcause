@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.config import MAX_QUESTION_LENGTH, TODAY, USE_GUARDRAILS
 from app.context import build_context
-from app.db import run_query
+from app.db import cannot_connect, run_query
 from app.documents import cited_numbers
 from app.guardrails import check_question, mask_ids, mask_text, unsupported_numbers
 from app.llm import INSTRUCTIONS, get_model
@@ -181,6 +181,8 @@ def runner(state: State) -> State:
             update = {"sql": safe_sql, "rows": rows, "error": "",
                       "attempts": state["attempts"] + 1, "steps": [f"Ran the query: {len(rows)} rows"]}
         except Exception as error:  # refused by the safety check, or a database error
+            if cannot_connect(error):
+                raise  # never show or send this message
             result = f"Error: {error}"
             update = {"sql": sql, "rows": None, "error": str(error),
                       "attempts": state["attempts"] + 1, "steps": ["The query failed"]}

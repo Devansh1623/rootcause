@@ -1,4 +1,5 @@
 """Chat page: ask about the store data."""
+import logging
 import time
 
 import streamlit as st
@@ -131,7 +132,11 @@ def answer(question: str) -> dict | None:
                     state.update(changes)
             status.update(label="Done", state="complete", expanded=False)
     except Exception as error:  # network, quota or key problems
-        st.error(f"Something went wrong: {error}")
+        logging.exception("A question failed")  # the detail stays in the server's log
+        if "429" in str(error) or "RESOURCE_EXHAUSTED" in str(error):
+            st.error("The free model quota is used up for now. Please try again later.")
+        else:
+            st.error("Something went wrong. Please try again in a moment.")
         return None
     state["steps"] = steps
     try:  # a missing log line must not hide the answer

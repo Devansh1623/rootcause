@@ -3,3 +3,5 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "minimal"
+# Visitors see only the type of an unexpected error. The detail is in the log.
+showErrorDetails = "type"
