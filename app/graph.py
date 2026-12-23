@@ -51,7 +51,8 @@ CAUSE_INSTRUCTIONS = """Explain a change to a shop owner in three to five short 
 - Use only the facts given. Do not calculate new figures.
 - Say the change is "associated with" things. The data cannot prove a cause.
 - Lead with the biggest part of the change.
-- If the facts show no fall although the question assumes one, say that first.
+- Only if the very figure the question asks about did not move the way the question says,
+  begin by saying so. Otherwise do not mention it.
 - If orders and order value moved in opposite directions, say one partly offset the other.
 - If there is a Context fact, include it in plain words.
 """
@@ -149,8 +150,8 @@ def investigator(state: State) -> State:
                 "steps": ["Could not read the months"]}
     except CannotCompare as problem:
         return {"answer": str(problem), "steps": ["Could not compare those months"]}
-    steps = [f"Compared {comparison.month} with {comparison.compared_with}: "
-             "orders, order value, category and state"]
+    looked_at = {"revenue": "orders, order value, category and state", "review_score": "late deliveries"}
+    steps = [f"Compared {comparison.month} with {comparison.compared_with}: {looked_at[comparison.metric]}"]
     return {"report": report, "steps": steps}
 
 

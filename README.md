@@ -68,6 +68,9 @@ picks the two months. Fixed SQL and plain Python then:
 - rank categories and states by how far each moved beyond its fair share, so a
   large state is not blamed just for being large.
 
+For review scores it compares late and on-time deliveries, and splits the change
+into "more orders were late" and "scores changed within each group".
+
 The explanation says what the change is associated with, not what caused it.
 
 ## Safety

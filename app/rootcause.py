@@ -22,7 +22,8 @@ KNOWN_EVENTS = {date(2017, 11, 1): "Context: November 2017 was unusually high be
 
 class Comparison(BaseModel):
     """What the model has to decide."""
-    metric: Literal["revenue"] = Field(description="Use revenue for sales, orders or money")
+    metric: Literal["revenue", "review_score"] = Field(
+        description="revenue for sales, orders or money; review_score for reviews, ratings or satisfaction")
     month: str = Field(description="The month the question is about, as YYYY-MM")
     compared_with: str = Field(description="The month to compare it with, as YYYY-MM")
 
@@ -91,6 +92,19 @@ def rank_segments(frame: pd.DataFrame, days_before: int, days_after: int) -> pd.
     return result.sort_values("excess").reset_index(drop=True)
 
 
+def split_scores(late_share_before, late_before, on_time_before,
+                 late_share_after, late_after, on_time_after) -> dict:
+    """Split the change in average review score into two parts that add up exactly.
+
+    average = late share x late score + (1 - late share) x on-time score
+    """
+    before = late_share_before * late_before + (1 - late_share_before) * on_time_before
+    after = late_share_after * late_after + (1 - late_share_after) * on_time_after
+    from_more_late = (late_share_after - late_share_before) * (late_before - on_time_before)
+    return {"score": (before, after), "change": after - before,
+            "from_more_late": from_more_late, "from_scores": after - before - from_more_late}
+
+
 # ---------- the fixed queries ----------
 
 def _in_month(month: date) -> str:
@@ -133,6 +147,23 @@ def fetch_segments(kind: str, before: date, after: date) -> pd.DataFrame:
               f"COALESCE(SUM(oi.price) FILTER (WHERE {_in_month(before)}), 0) AS before, "
               f"COALESCE(SUM(oi.price) FILTER (WHERE {_in_month(after)}), 0) AS after")
     return _query(select, joins, before, after, "GROUP BY 1")
+
+
+def fetch_scores(before: date, after: date) -> pd.DataFrame:
+    """Delivered orders that have a review, one review per order, split by late or on time."""
+    sql = f"""WITH one_review AS (
+  SELECT DISTINCT ON (order_id) order_id, review_score
+  FROM order_reviews ORDER BY order_id, review_answer_timestamp DESC
+)
+SELECT CASE WHEN {_in_month(after)} THEN 'after' ELSE 'before' END AS period,
+  CASE WHEN CAST(o.order_delivered_customer_date AS DATE) > CAST(o.order_estimated_delivery_date AS DATE)
+       THEN 'late' ELSE 'on time' END AS timing,
+  COUNT(*) AS orders, AVG(r.review_score) AS score
+FROM orders o JOIN one_review r ON r.order_id = o.order_id
+WHERE o.order_delivered_customer_date IS NOT NULL
+  AND (({_in_month(before)}) OR ({_in_month(after)}))
+GROUP BY 1, 2"""
+    return run_query(sql)[1]
 
 
 # ---------- the report ----------
@@ -186,8 +217,34 @@ def revenue_report(month: date, earlier: date) -> dict:
     return {"facts": facts, "tables": tables}
 
 
+def review_report(month: date, earlier: date) -> dict:
+    rows = fetch_scores(earlier, month).set_index(["period", "timing"])
+    totals = rows.groupby("period")["orders"].sum()
+    if len(rows) < 4 or totals.min() < MIN_ORDERS:
+        raise CannotCompare("One of those months has too few reviewed orders to compare.")
+
+    share = {period: rows.loc[(period, "late"), "orders"] / totals[period] for period in ("before", "after")}
+    score = rows["score"]
+    parts = split_scores(share["before"], score["before", "late"], score["before", "on time"],
+                         share["after"], score["after", "late"], score["after", "on time"])
+    old, new = parts["score"]
+
+    facts = [
+        f"Comparing {label(month)} with {label(earlier)}, for delivered orders that have a review.",
+        f"The average review score {_moved(old, new)} from {old:.2f} to {new:.2f}, a change of {parts['change']:+.2f}.",
+        f"Late deliveries went from {100 * share['before']:.1f}% of those orders to {100 * share['after']:.1f}%.",
+        f"In {label(month)}, late orders averaged {score['after', 'late']:.2f} "
+        f"and on-time orders {score['after', 'on time']:.2f}.",
+        f"The change in how many orders were late accounts for {parts['from_more_late']:+.2f} of the change.",
+        f"Changes in scores among late orders and among on-time orders account for {parts['from_scores']:+.2f}.",
+    ]
+    table = rows.reset_index().replace({"period": {"before": label(earlier), "after": label(month)}})
+    return {"facts": facts, "tables": {"delivery timing": table}}
+
+
 def investigate(comparison: Comparison) -> dict:
     month, earlier = parse_month(comparison.month), parse_month(comparison.compared_with)
     if month == earlier:
         raise CannotCompare("Those are the same month.")
-    return revenue_report(month, earlier)
+    report = review_report if comparison.metric == "review_score" else revenue_report
+    return report(month, earlier)

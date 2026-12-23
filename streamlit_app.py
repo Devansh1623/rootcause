@@ -44,7 +44,7 @@ def show(state: dict) -> None:
             for fact in report["facts"]:
                 st.markdown("- " + fact.replace("$", "\\$"))
         for name, table in report["tables"].items():
-            st.caption(f"By {name}, per day, worst first")
+            st.caption(f"By {name}")
             st.dataframe(table.round(1), hide_index=True)
 
 
