@@ -8,6 +8,13 @@ from app.config import DATABASE_URL_AGENT, QUERY_TIMEOUT_SECONDS
 from app.safety import check_sql
 
 
+def _plain(value):
+    """Postgres numeric arrives as Decimal. Show whole numbers without ".0"."""
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    return value
+
+
 def run_query(sql: str) -> tuple[str, pd.DataFrame]:
     """Check the SQL, run it, and return the final SQL with its rows."""
     safe_sql = check_sql(sql)
@@ -21,7 +28,7 @@ def run_query(sql: str) -> tuple[str, pd.DataFrame]:
             cursor.execute(safe_sql)
             columns = [column.name for column in cursor.description]
             rows = [
-                [float(value) if isinstance(value, Decimal) else value for value in row]
+                [_plain(value) for value in row]
                 for row in cursor.fetchall()
             ]
     return safe_sql, pd.DataFrame(rows, columns=columns)
