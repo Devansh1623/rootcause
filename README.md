@@ -58,6 +58,18 @@ The writer chooses a tool (`run_sql`, `search_schema` or `cannot_answer`), the
 runner carries it out, and the verifier sends a failed or empty query back at
 most twice.
 
+## "Why" questions
+
+For a question such as "why did sales drop in December 2017?" the model only
+picks the two months. Fixed SQL and plain Python then:
+
+- compare revenue per day, so a short month does not look like a drop;
+- split the change exactly into order count and average order value;
+- rank categories and states by how far each moved beyond its fair share, so a
+  large state is not blamed just for being large.
+
+The explanation says what the change is associated with, not what caused it.
+
 ## Safety
 
 Model-written SQL is parsed before it runs: one `SELECT` only, the store tables

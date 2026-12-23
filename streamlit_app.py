@@ -38,6 +38,15 @@ def show(state: dict) -> None:
     if state.get("sql"):
         st.code(state["sql"], language="sql")
 
+    report = state.get("report")
+    if report:
+        with st.expander("Facts and figures", expanded=True):
+            for fact in report["facts"]:
+                st.markdown("- " + fact.replace("$", "\\$"))
+        for name, table in report["tables"].items():
+            st.caption(f"By {name}, per day, worst first")
+            st.dataframe(table.round(1), hide_index=True)
+
 
 with st.form("ask"):
     question = st.text_input(

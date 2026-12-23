@@ -7,13 +7,16 @@ from operator import add
 from typing import Annotated, Literal, TypedDict
 
 import pandas as pd
+from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
+from app.config import TODAY
 from app.context import build_context
 from app.db import run_query
 from app.llm import INSTRUCTIONS, get_model
+from app.rootcause import CannotCompare, Comparison, investigate
 from app.tools import (ROWS_SHOWN_TO_MODEL, cannot_answer, choose_chart, frame_to_text,
                        run_sql, search_schema)
 
@@ -37,6 +40,22 @@ in plain English for a shop owner.
 - Do not guess why something happened and do not add outside facts.
 """
 
+COMPARISON_INSTRUCTIONS = f"""Decide which two months the question compares.
+Today is {TODAY}. The data covers 2017-01 to 2018-08.
+- "last month" means 2018-07.
+- If no month is named, use 2018-08.
+- compared_with is the month before, unless the question names another month.
+"""
+
+CAUSE_INSTRUCTIONS = """Explain a change to a shop owner in three to five short sentences.
+- Use only the facts given. Do not calculate new figures.
+- Say the change is "associated with" things. The data cannot prove a cause.
+- Lead with the biggest part of the change.
+- If the facts show no fall although the question assumes one, say that first.
+- If orders and order value moved in opposite directions, say one partly offset the other.
+- If there is a Context fact, include it in plain words.
+"""
+
 
 class Plan(BaseModel):
     kind: Literal["data", "why", "off_topic"]
@@ -53,6 +72,7 @@ class State(TypedDict, total=False):
     tool: str  # the tool that just ran
     retry: bool
     chart: dict | None
+    report: dict  # facts and tables for a why question
     sql: str
     rows: pd.DataFrame
     error: str
@@ -66,8 +86,6 @@ def planner(state: State) -> State:
     update = {"kind": plan.kind, "plan": plan.plan, "steps": [f"Plan: {plan.plan} ({plan.kind})"]}
     if plan.kind == "off_topic":
         update["answer"] = "I can only answer questions about the store data, and I never change it."
-    elif plan.kind == "why":
-        update["answer"] = "Root-cause questions are not supported yet."
     return update
 
 
@@ -120,8 +138,38 @@ def runner(state: State) -> State:
     return update | {"tool": name, "messages": state["messages"] + replies}
 
 
+def investigator(state: State) -> State:
+    """Why questions: pick the months, then let fixed SQL and maths do the work."""
+    model = get_model().with_structured_output(Comparison)
+    try:
+        comparison = model.invoke([SystemMessage(COMPARISON_INSTRUCTIONS), HumanMessage(state["question"])])
+        report = investigate(comparison)
+    except OutputParserException:  # the model's reply did not fit the Comparison form
+        return {"answer": "I could not tell which months you mean. Try naming them.",
+                "steps": ["Could not read the months"]}
+    except CannotCompare as problem:
+        return {"answer": str(problem), "steps": ["Could not compare those months"]}
+    steps = [f"Compared {comparison.month} with {comparison.compared_with}: "
+             "orders, order value, category and state"]
+    return {"report": report, "steps": steps}
+
+
+def cause_writer(state: State) -> State:
+    facts = "\n".join(state["report"]["facts"])
+    content = f"Question: {state['question']}\nFacts:\n{facts}"
+    try:
+        reply = get_model().invoke([SystemMessage(CAUSE_INSTRUCTIONS), HumanMessage(content)])
+    except Exception:  # the facts are still shown
+        return {"steps": ["Could not write an explanation"]}
+    return {"answer": reply.text, "steps": ["Explained the findings"]}
+
+
 def after_planner(state: State) -> str:
-    return "retrieve" if state["kind"] == "data" else END
+    return {"data": "retrieve", "why": "investigator"}.get(state["kind"], END)
+
+
+def after_investigator(state: State) -> str:
+    return "cause_writer" if "report" in state else END
 
 
 def find_problem(state: State) -> str:
@@ -191,8 +239,12 @@ def build_graph():
     graph.add_node("verifier", verifier)
     graph.add_node("chart", chart)
     graph.add_node("explainer", explainer)
+    graph.add_node("investigator", investigator)
+    graph.add_node("cause_writer", cause_writer)
     graph.add_edge(START, "planner")
-    graph.add_conditional_edges("planner", after_planner, ["retrieve", END])
+    graph.add_conditional_edges("planner", after_planner, ["retrieve", "investigator", END])
+    graph.add_conditional_edges("investigator", after_investigator, ["cause_writer", END])
+    graph.add_edge("cause_writer", END)
     graph.add_edge("retrieve", "writer")
     graph.add_edge("writer", "runner")
     graph.add_conditional_edges("runner", after_runner, ["writer", "verifier", END])
