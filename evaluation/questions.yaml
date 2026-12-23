@@ -1,0 +1,232 @@
+# 30 test questions with hand-written correct SQL.
+# None of these is among the examples in knowledge/examples.yaml.
+# "gold" holds only the columns that matter. A list means more than one reading
+# of the question is fair, and matching any of them counts.
+- id: q01
+  question: What was the total revenue in 2017?
+  gold: |
+    SELECT SUM(oi.price) FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= '2017-01-01' AND o.order_purchase_timestamp < '2018-01-01'
+
+- id: q02
+  question: How many orders were placed in January 2018?
+  gold: |
+    SELECT COUNT(DISTINCT order_id) FROM orders
+    WHERE order_status NOT IN ('canceled', 'unavailable')
+      AND order_purchase_timestamp >= '2018-01-01' AND order_purchase_timestamp < '2018-02-01'
+
+- id: q03
+  question: How many different customers are in the data?
+  gold:
+    - SELECT COUNT(DISTINCT customer_unique_id) FROM customers
+    - |
+      SELECT COUNT(DISTINCT c.customer_unique_id) FROM customers c
+      JOIN orders o ON o.customer_id = c.customer_id WHERE o.order_purchase_timestamp < '2018-09-01'
+
+- id: q04
+  question: How many customers have more than one order, whatever its status?
+  gold:
+    - |
+      SELECT COUNT(*) FROM (
+        SELECT c.customer_unique_id FROM customers c JOIN orders o ON o.customer_id = c.customer_id
+        GROUP BY c.customer_unique_id HAVING COUNT(*) > 1) t
+    - |
+      SELECT COUNT(*) FROM (
+        SELECT c.customer_unique_id FROM customers c JOIN orders o ON o.customer_id = c.customer_id
+        WHERE o.order_purchase_timestamp < '2018-09-01'
+        GROUP BY c.customer_unique_id HAVING COUNT(*) > 1) t
+
+- id: q05
+  question: What was the average order value in 2018?
+  gold: |
+    SELECT SUM(oi.price) / COUNT(DISTINCT o.order_id)
+    FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= '2018-01-01' AND o.order_purchase_timestamp < '2018-09-01'
+
+- id: q06
+  question: List the top 5 product categories by revenue in 2017.
+  ordered: true
+  gold: |
+    SELECT COALESCE(ct.product_category_name_english, p.product_category_name, 'unknown') AS category,
+           SUM(oi.price) AS revenue
+    FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+    JOIN products p ON p.product_id = oi.product_id
+    LEFT JOIN category_translation ct ON ct.product_category_name = p.product_category_name
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= '2017-01-01' AND o.order_purchase_timestamp < '2018-01-01'
+    GROUP BY 1 ORDER BY 2 DESC LIMIT 5
+
+- id: q07
+  question: Which 10 cities have the most customers?
+  ordered: true
+  gold: |
+    SELECT customer_city, COUNT(DISTINCT customer_unique_id) FROM customers
+    GROUP BY customer_city ORDER BY 2 DESC LIMIT 10
+
+- id: q08
+  question: How many sellers are there?
+  gold: SELECT COUNT(*) FROM sellers
+
+- id: q09
+  question: Which state has the most sellers?
+  gold: SELECT seller_state FROM sellers GROUP BY seller_state ORDER BY COUNT(*) DESC LIMIT 1
+
+- id: q10
+  question: How many products have no category?
+  gold: SELECT COUNT(*) FROM products WHERE product_category_name IS NULL
+
+- id: q11
+  question: What is the average review score across all reviews?
+  gold: SELECT AVG(review_score) FROM order_reviews
+
+- id: q12
+  question: How many reviews gave a score of 1?
+  gold: SELECT COUNT(*) FROM order_reviews WHERE review_score = 1
+
+- id: q13
+  question: What is the average review score for orders placed in February 2018?
+  gold:
+    - |
+      SELECT AVG(r.review_score) FROM orders o JOIN order_reviews r ON r.order_id = o.order_id
+      WHERE o.order_purchase_timestamp >= '2018-02-01' AND o.order_purchase_timestamp < '2018-03-01'
+    - |
+      SELECT AVG(r.review_score) FROM orders o JOIN order_reviews r ON r.order_id = o.order_id
+      WHERE o.order_status NOT IN ('canceled', 'unavailable')
+        AND o.order_purchase_timestamp >= '2018-02-01' AND o.order_purchase_timestamp < '2018-03-01'
+
+- id: q14
+  question: How many orders placed in 2018 were canceled?
+  gold: |
+    SELECT COUNT(*) FROM orders WHERE order_status = 'canceled'
+      AND order_purchase_timestamp >= '2018-01-01' AND order_purchase_timestamp < '2018-09-01'
+
+- id: q15
+  question: What percentage of delivered orders placed in 2017 arrived late?
+  gold:
+    - |
+      SELECT 100.0 * COUNT(*) FILTER (WHERE CAST(order_delivered_customer_date AS DATE) > CAST(order_estimated_delivery_date AS DATE)) / COUNT(*)
+      FROM orders WHERE order_delivered_customer_date IS NOT NULL
+        AND order_purchase_timestamp >= '2017-01-01' AND order_purchase_timestamp < '2018-01-01'
+    - |
+      SELECT 100.0 * COUNT(*) FILTER (WHERE CAST(order_delivered_customer_date AS DATE) > CAST(order_estimated_delivery_date AS DATE)) / COUNT(*)
+      FROM orders WHERE order_delivered_customer_date IS NOT NULL AND order_status = 'delivered'
+        AND order_purchase_timestamp >= '2017-01-01' AND order_purchase_timestamp < '2018-01-01'
+
+- id: q16
+  question: What was the average delivery time in days for orders placed in 2018?
+  gold: |
+    SELECT AVG(CAST(order_delivered_customer_date AS DATE) - CAST(order_purchase_timestamp AS DATE))
+    FROM orders WHERE order_delivered_customer_date IS NOT NULL
+      AND order_purchase_timestamp >= '2018-01-01' AND order_purchase_timestamp < '2018-09-01'
+
+- id: q17
+  question: Which payment method is used most often?
+  gold: SELECT payment_type FROM order_payments GROUP BY payment_type ORDER BY COUNT(*) DESC LIMIT 1
+
+- id: q18
+  question: What is the average number of instalments for credit card payments?
+  gold: SELECT AVG(payment_installments) FROM order_payments WHERE payment_type = 'credit_card'
+
+- id: q19
+  question: What is the total amount paid by boleto?
+  gold: SELECT SUM(payment_value) FROM order_payments WHERE payment_type = 'boleto'
+
+- id: q20
+  question: Show revenue for each month of 2017.
+  gold: |
+    SELECT SUM(oi.price) FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= '2017-01-01' AND o.order_purchase_timestamp < '2018-01-01'
+    GROUP BY date_trunc('month', o.order_purchase_timestamp)
+
+- id: q21
+  question: Which 5 states placed the most orders in 2018?
+  ordered: true
+  gold: |
+    SELECT c.customer_state, COUNT(DISTINCT o.order_id)
+    FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= '2018-01-01' AND o.order_purchase_timestamp < '2018-09-01'
+    GROUP BY c.customer_state ORDER BY 2 DESC LIMIT 5
+
+- id: q22
+  question: How much freight was charged on orders placed in 2017?
+  gold:
+    - |
+      SELECT SUM(oi.freight_value) FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+      WHERE o.order_status NOT IN ('canceled', 'unavailable')
+        AND o.order_purchase_timestamp >= '2017-01-01' AND o.order_purchase_timestamp < '2018-01-01'
+    - |
+      SELECT SUM(oi.freight_value) FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+      WHERE o.order_purchase_timestamp >= '2017-01-01' AND o.order_purchase_timestamp < '2018-01-01'
+
+- id: q23
+  question: Which product category has the highest average item price?
+  gold:
+    - |
+      SELECT COALESCE(ct.product_category_name_english, p.product_category_name, 'unknown')
+      FROM order_items oi JOIN products p ON p.product_id = oi.product_id
+      LEFT JOIN category_translation ct ON ct.product_category_name = p.product_category_name
+      GROUP BY 1 ORDER BY AVG(oi.price) DESC LIMIT 1
+    - |
+      SELECT COALESCE(ct.product_category_name_english, p.product_category_name, 'unknown')
+      FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+      JOIN products p ON p.product_id = oi.product_id
+      LEFT JOIN category_translation ct ON ct.product_category_name = p.product_category_name
+      WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      GROUP BY 1 ORDER BY AVG(oi.price) DESC LIMIT 1
+
+- id: q24
+  question: How many orders were placed on 24 November 2017?
+  gold: |
+    SELECT COUNT(DISTINCT order_id) FROM orders
+    WHERE order_status NOT IN ('canceled', 'unavailable')
+      AND order_purchase_timestamp >= '2017-11-24' AND order_purchase_timestamp < '2017-11-25'
+
+- id: q25
+  question: In which hour of the day are the most orders placed?
+  gold:
+    - SELECT EXTRACT(HOUR FROM order_purchase_timestamp) FROM orders GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1
+    - |
+      SELECT EXTRACT(HOUR FROM order_purchase_timestamp) FROM orders
+      WHERE order_status NOT IN ('canceled', 'unavailable') GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1
+
+- id: q26
+  question: What percentage of customers are in Sao Paulo state?
+  gold: |
+    SELECT 100.0 * COUNT(DISTINCT customer_unique_id) FILTER (WHERE customer_state = 'SP')
+           / COUNT(DISTINCT customer_unique_id) FROM customers
+
+- id: q27
+  question: What was revenue in the previous quarter?
+  gold: |
+    SELECT SUM(oi.price) FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= '2018-04-01' AND o.order_purchase_timestamp < '2018-07-01'
+
+- id: q28
+  question: On average, how many items does an order contain?
+  gold:
+    - |
+      SELECT CAST(COUNT(*) AS NUMERIC) / COUNT(DISTINCT oi.order_id)
+      FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+      WHERE o.order_status NOT IN ('canceled', 'unavailable')
+    - SELECT CAST(COUNT(*) AS NUMERIC) / COUNT(DISTINCT order_id) FROM order_items
+
+- id: q29
+  question: How much revenue did each of the top 3 sellers make in 2018?
+  ordered: true
+  gold: |
+    SELECT SUM(oi.price) FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND o.order_purchase_timestamp >= '2018-01-01' AND o.order_purchase_timestamp < '2018-09-01'
+    GROUP BY oi.seller_id ORDER BY 1 DESC LIMIT 3
+
+- id: q30
+  question: How many orders were paid with more than one payment method?
+  gold: |
+    SELECT COUNT(*) FROM (
+      SELECT order_id FROM order_payments GROUP BY order_id
+      HAVING COUNT(DISTINCT payment_type) > 1) t

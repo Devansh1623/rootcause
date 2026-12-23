@@ -82,6 +82,29 @@ into "more orders were late" and "scores changed within each group".
 
 The explanation says what the change is associated with, not what caused it.
 
+## Tests and accuracy
+
+```
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests need no API key and no database. They cover the SQL checker, the input
+and number checks, the root-cause maths, the agent's retry limit and the scoring
+rule.
+
+Accuracy is measured on 30 questions with hand-written correct SQL, none of which
+appear in the examples the model is shown:
+
+```
+python -m evaluation.run no_context
+python -m evaluation.run context
+```
+
+An answer counts when its result table matches: column names and extra columns
+are ignored, and row order matters only for rankings. The Accuracy page of the
+app shows each question and the SQL written for it.
+
 ## Deploy
 
 The database is built once from your computer with the scripts above. The server

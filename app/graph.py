@@ -292,7 +292,8 @@ def after_verifier(state: State) -> str:
     return END if state.get("answer") else "chart"  # an answer here means we gave up
 
 
-def build_graph():
+def build_graph(explain: bool = True):
+    """explain=False stops once the result is checked, which the evaluation uses."""
     graph = StateGraph(State)
     graph.add_node("guard", guard)
     graph.add_node("planner", planner)
@@ -312,7 +313,8 @@ def build_graph():
     graph.add_edge("retrieve", "writer")
     graph.add_edge("writer", "runner")
     graph.add_conditional_edges("runner", after_runner, ["writer", "verifier", END])
-    graph.add_conditional_edges("verifier", after_verifier, ["writer", "chart", END])
+    graph.add_conditional_edges("verifier", after_verifier,
+                                {"writer": "writer", "chart": "chart" if explain else END, END: END})
     graph.add_edge("chart", "explainer")
     graph.add_edge("explainer", END)
     return graph.compile()
