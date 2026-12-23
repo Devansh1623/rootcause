@@ -10,10 +10,16 @@ from app.guardrails import check_question, mask_text, too_fast
 from app.memory import is_admin, lesson_text, save_lesson
 from app.store import log_question, take_question_slot
 
+EXAMPLE_QUESTIONS = [
+    "Show revenue by month in 2018",
+    "Which 5 categories had the most revenue in 2018?",
+    "Why did sales drop in December 2017?",
+    "Why did review scores drop from January to March 2018?",
+    "How long does a customer have to return an item?",
+]
+
 st.title("RootCause")
-st.caption(f"Ask about the Olist store data. 'Today' is {TODAY}. "
-           "Try: Show revenue by month in 2018. Why did sales drop in December 2017? "
-           "How long does a customer have to return an item?")
+st.caption(f"Ask about the Olist store data. 'Today' is {TODAY}.")
 
 if not (GEMINI_API_KEY and DATABASE_URL_AGENT and DATABASE_URL_APP):
     st.error("Set GEMINI_API_KEY, DATABASE_URL_AGENT and DATABASE_URL_APP (see the README), then restart.")
@@ -157,7 +163,13 @@ for number, turn in enumerate(turns):
         if turn["state"].get("sql"):
             correction_form(turn["state"].get("question", turn["question"]), number)
 
-question = st.chat_input("Ask about the store data", max_chars=MAX_QUESTION_LENGTH)
+# Before the first question, the empty box lists things to ask, in grey.
+examples = "\n".join(f"•  {example}" for example in EXAMPLE_QUESTIONS)
+question = st.chat_input(
+    "Ask about the store data" if turns else f"Ask about the store data, for example:\n{examples}",
+    max_chars=MAX_QUESTION_LENGTH,
+    height="content" if turns else 150,
+)
 if question and question.strip():
     with st.chat_message("user"):
         st.markdown(money_safe(question))
