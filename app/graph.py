@@ -45,7 +45,9 @@ If your last answer was a question, the new message replies to it.
 
 If the message is a follow-up to the earlier conversation ("and in 2017?",
 "what about by state?"), write standalone as the full question it means.
-Otherwise copy the message into standalone unchanged.
+If the message already makes sense on its own, copy it into standalone unchanged.
+Never add a way of measuring or ranking that the person did not ask for in their
+own words, even if an earlier answer used one.
 """
 
 HISTORY_TURNS = 3  # how much of the conversation the planner sees
