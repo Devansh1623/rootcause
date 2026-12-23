@@ -1,0 +1,486 @@
+{
+ "context": {
+  "q01": {
+   "correct": true,
+   "sql": "SELECT\n  SUM(oi.price) AS total_revenue\nFROM orders AS o\nJOIN order_items AS oi\n  ON o.order_id = oi.order_id\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\n  AND o.order_purchase_timestamp >= '2017-01-01'\n  AND o.order_purchase_timestamp < '2018-01-01'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q02": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(DISTINCT order_id) AS orders\nFROM orders\nWHERE\n  NOT order_status IN ('canceled', 'unavailable')\n  AND order_purchase_timestamp >= '2018-01-01'\n  AND order_purchase_timestamp < '2018-02-01'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q03": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(DISTINCT customer_unique_id)\nFROM customers\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q04": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(customer_unique_id) AS customers_with_more_than_one_order\nFROM (\n  SELECT\n    c.customer_unique_id\n  FROM orders AS o\n  JOIN customers AS c\n    ON o.customer_id = c.customer_id\n  WHERE\n    o.order_purchase_timestamp <= '2018-08-31 23:59:59'\n  GROUP BY\n    c.customer_unique_id\n  HAVING\n    COUNT(DISTINCT o.order_id) > 1\n) AS t\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q05": {
+   "correct": true,
+   "sql": "SELECT\n  ROUND(SUM(oi.price) / COUNT(DISTINCT o.order_id), 2) AS average_order_value\nFROM orders AS o\nJOIN order_items AS oi\n  ON oi.order_id = o.order_id\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\n  AND o.order_purchase_timestamp >= '2018-01-01'\n  AND o.order_purchase_timestamp < '2018-09-01'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q06": {
+   "correct": true,
+   "sql": "SELECT\n  COALESCE(ct.product_category_name_english, p.product_category_name, 'unknown') AS category,\n  SUM(oi.price) AS revenue\nFROM orders AS o\nJOIN order_items AS oi\n  ON o.order_id = oi.order_id\nJOIN products AS p\n  ON oi.product_id = p.product_id\nLEFT JOIN category_translation AS ct\n  ON p.product_category_name = ct.product_category_name\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\n  AND o.order_purchase_timestamp >= '2017-01-01'\n  AND o.order_purchase_timestamp < '2018-01-01'\nGROUP BY\n  category\nORDER BY\n  revenue DESC\nLIMIT 5",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q07": {
+   "correct": true,
+   "sql": "SELECT\n  c.customer_city,\n  c.customer_state,\n  COUNT(DISTINCT c.customer_unique_id) AS unique_customers\nFROM customers AS c\nGROUP BY\n  c.customer_city,\n  c.customer_state\nORDER BY\n  unique_customers DESC\nLIMIT 10",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q08": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(seller_id)\nFROM sellers\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q09": {
+   "correct": true,
+   "sql": "SELECT\n  seller_state,\n  COUNT(*) AS seller_count\nFROM sellers\nGROUP BY\n  seller_state\nORDER BY\n  seller_count DESC\nLIMIT 1",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q10": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(*)\nFROM products\nWHERE\n  product_category_name IS NULL OR product_category_name = ''\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q11": {
+   "correct": true,
+   "sql": "SELECT\n  ROUND(CAST(AVG(review_score) AS DECIMAL), 2) AS average_review_score\nFROM order_reviews\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q12": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(*)\nFROM order_reviews\nWHERE\n  review_score = 1\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q13": {
+   "correct": true,
+   "sql": "SELECT\n  ROUND(CAST(AVG(r.review_score) AS DECIMAL), 2) AS average_review_score\nFROM orders AS o\nJOIN order_reviews AS r\n  ON o.order_id = r.order_id\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\n  AND o.order_purchase_timestamp >= '2018-02-01'\n  AND o.order_purchase_timestamp < '2018-03-01'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q14": {
+   "correct": false,
+   "sql": "SELECT\n  COUNT(DISTINCT order_id) AS canceled_orders\nFROM orders\nWHERE\n  order_status = 'canceled'\n  AND order_purchase_timestamp >= '2018-01-01'\n  AND order_purchase_timestamp < '2019-01-01'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q15": {
+   "correct": true,
+   "sql": "SELECT\n  ROUND(\n    CAST(100.0 * SUM(\n      CASE\n        WHEN CAST(order_delivered_customer_date AS DATE) > CAST(order_estimated_delivery_date AS DATE)\n        THEN 1\n        ELSE 0\n      END\n    ) / COUNT(*) AS DECIMAL),\n    2\n  ) AS percentage_late\nFROM orders\nWHERE\n  order_status = 'delivered'\n  AND order_purchase_timestamp >= '2017-01-01'\n  AND order_purchase_timestamp < '2018-01-01'\n  AND order_delivered_customer_date IS NOT NULL\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q16": {
+   "correct": true,
+   "sql": "SELECT\n  ROUND(\n    CAST(AVG(\n      CAST(o.order_delivered_customer_date AS DATE) - CAST(o.order_purchase_timestamp AS DATE)\n    ) AS DECIMAL),\n    1\n  ) AS avg_delivery_time_days\nFROM orders AS o\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\n  AND o.order_delivered_customer_date IS NOT NULL\n  AND o.order_purchase_timestamp >= '2018-01-01'\n  AND o.order_purchase_timestamp < '2019-01-01'\n  AND o.order_purchase_timestamp <= '2018-08-31'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q17": {
+   "correct": true,
+   "sql": "SELECT\n  payment_type,\n  COUNT(*) AS count\nFROM order_payments\nGROUP BY\n  payment_type\nORDER BY\n  count DESC\nLIMIT 1",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q18": {
+   "correct": true,
+   "sql": "SELECT\n  AVG(payment_installments) AS avg_installments\nFROM order_payments\nWHERE\n  payment_type = 'credit_card'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q19": {
+   "correct": true,
+   "sql": "SELECT\n  SUM(payment_value) AS total_amount\nFROM order_payments\nWHERE\n  payment_type = 'boleto'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q20": {
+   "correct": true,
+   "sql": "SELECT\n  TO_CHAR(o.order_purchase_timestamp, 'YYYY-MM') AS month,\n  SUM(oi.price) AS revenue\nFROM orders AS o\nJOIN order_items AS oi\n  ON oi.order_id = o.order_id\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\n  AND o.order_purchase_timestamp >= '2017-01-01'\n  AND o.order_purchase_timestamp < '2018-01-01'\nGROUP BY\n  month\nORDER BY\n  month\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q21": {
+   "correct": false,
+   "sql": "SELECT\n  c.customer_state,\n  COUNT(DISTINCT o.order_id) AS order_count\nFROM orders AS o\nJOIN customers AS c\n  ON c.customer_id = o.customer_id\nWHERE\n  o.order_purchase_timestamp >= '2018-01-01'\n  AND o.order_purchase_timestamp < '2019-01-01'\n  AND NOT o.order_status IN ('canceled', 'unavailable')\nGROUP BY\n  c.customer_state\nORDER BY\n  order_count DESC\nLIMIT 5",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q22": {
+   "correct": true,
+   "sql": "SELECT\n  SUM(oi.freight_value) AS total_freight\nFROM orders AS o\nJOIN order_items AS oi\n  ON o.order_id = oi.order_id\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\n  AND o.order_purchase_timestamp >= '2017-01-01'\n  AND o.order_purchase_timestamp < '2018-01-01'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q23": {
+   "correct": true,
+   "sql": "SELECT\n  COALESCE(ct.product_category_name_english, p.product_category_name, 'unknown') AS category,\n  ROUND(CAST(AVG(oi.price) AS DECIMAL), 2) AS avg_item_price\nFROM order_items AS oi\nJOIN products AS p\n  ON p.product_id = oi.product_id\nLEFT JOIN category_translation AS ct\n  ON ct.product_category_name = p.product_category_name\nGROUP BY\n  COALESCE(ct.product_category_name_english, p.product_category_name, 'unknown')\nORDER BY\n  avg_item_price DESC\nLIMIT 1",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q24": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(DISTINCT order_id) AS orders\nFROM orders\nWHERE\n  NOT order_status IN ('canceled', 'unavailable')\n  AND order_purchase_timestamp >= '2017-11-24 00:00:00'\n  AND order_purchase_timestamp < '2017-11-25 00:00:00'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q25": {
+   "correct": true,
+   "sql": "SELECT\n  TO_CHAR(order_purchase_timestamp, 'HH24') AS hour_of_day,\n  COUNT(DISTINCT order_id) AS orders\nFROM orders\nWHERE\n  NOT order_status IN ('canceled', 'unavailable')\nGROUP BY\n  hour_of_day\nORDER BY\n  orders DESC\nLIMIT 1",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q26": {
+   "correct": true,
+   "sql": "SELECT\n  ROUND(\n    CAST(100.0 * COUNT(DISTINCT CASE WHEN customer_state = 'SP' THEN customer_unique_id END) / COUNT(DISTINCT customer_unique_id) AS DECIMAL),\n    2\n  ) AS percentage_sp\nFROM customers\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q27": {
+   "correct": false,
+   "sql": "SELECT\n  DATE_TRUNC('QUARTER', CAST('2018-08-31' AS DATE) - INTERVAL '3 MONTHS') AS prev_quarter_start\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q28": {
+   "correct": true,
+   "sql": "SELECT\n  ROUND(CAST(COUNT(oi.order_item_id) AS DECIMAL) / COUNT(DISTINCT o.order_id), 2) AS avg_items_per_order\nFROM orders AS o\nJOIN order_items AS oi\n  ON oi.order_id = o.order_id\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q29": {
+   "correct": true,
+   "sql": "SELECT\n  s.seller_id,\n  SUM(oi.price) AS revenue\nFROM orders AS o\nJOIN order_items AS oi\n  ON o.order_id = oi.order_id\nJOIN sellers AS s\n  ON oi.seller_id = s.seller_id\nWHERE\n  NOT o.order_status IN ('canceled', 'unavailable')\n  AND o.order_purchase_timestamp >= '2018-01-01'\n  AND o.order_purchase_timestamp < '2018-09-01'\nGROUP BY\n  s.seller_id\nORDER BY\n  revenue DESC\nLIMIT 3",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q30": {
+   "correct": false,
+   "sql": "SELECT\n  COUNT(*)\nFROM (\n  SELECT\n    order_id\n  FROM order_payments\n  GROUP BY\n    order_id\n  HAVING\n    MAX(payment_sequential) > 1 OR COUNT(DISTINCT payment_type) > 1\n) AS multi_payment\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  }
+ },
+ "no_context": {
+  "q01": {
+   "correct": false,
+   "sql": "SELECT\n  SUM(oi.price + oi.freight_value) AS total_revenue\nFROM orders AS o\nJOIN order_items AS oi\n  ON o.order_id = oi.order_id\nWHERE\n  o.order_purchase_timestamp >= '2017-01-01 00:00:00'\n  AND o.order_purchase_timestamp < '2018-01-01 00:00:00'\n  AND NOT o.order_status IN ('canceled', 'unavailable')\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q02": {
+   "correct": false,
+   "sql": "SELECT\n  COUNT(order_id)\nFROM orders\nWHERE\n  order_purchase_timestamp >= '2018-01-01'\n  AND order_purchase_timestamp <= '2018-01-31 23:59:59'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q03": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(DISTINCT customer_unique_id)\nFROM customers\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q04": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(*)\nFROM (\n  SELECT\n    customer_unique_id\n  FROM customers\n  JOIN orders\n    ON customers.customer_id = orders.customer_id\n  GROUP BY\n    customer_unique_id\n  HAVING\n    COUNT(DISTINCT orders.order_id) > 1\n) AS t\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q05": {
+   "correct": false,
+   "sql": "SELECT\n  AVG(order_total) AS average_order_value\nFROM (\n  SELECT\n    o.order_id,\n    SUM(oi.price + oi.freight_value) AS order_total\n  FROM orders AS o\n  JOIN order_items AS oi\n    ON o.order_id = oi.order_id\n  WHERE\n    o.order_purchase_timestamp >= '2018-01-01 00:00:00'\n    AND o.order_purchase_timestamp <= '2018-08-31 23:59:59'\n    AND NOT o.order_status IN ('canceled', 'unavailable')\n  GROUP BY\n    o.order_id\n) AS sub\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q06": {
+   "correct": true,
+   "sql": "SELECT\n  COALESCE(ct.product_category_name_english, p.product_category_name, 'unknown') AS product_category_name_english,\n  SUM(oi.price) AS total_revenue\nFROM orders AS o\nJOIN order_items AS oi\n  ON o.order_id = oi.order_id\nJOIN products AS p\n  ON oi.product_id = p.product_id\nLEFT JOIN category_translation AS ct\n  ON p.product_category_name = ct.product_category_name\nWHERE\n  o.order_purchase_timestamp >= '2017-01-01'\n  AND o.order_purchase_timestamp < '2018-01-01'\n  AND NOT o.order_status IN ('canceled', 'unavailable')\nGROUP BY\n  1\nORDER BY\n  total_revenue DESC\nLIMIT 5",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q07": {
+   "correct": true,
+   "sql": "SELECT\n  customer_city,\n  customer_state,\n  COUNT(DISTINCT customer_unique_id) AS customer_count\nFROM customers\nGROUP BY\n  customer_city,\n  customer_state\nORDER BY\n  customer_count DESC,\n  customer_city ASC,\n  customer_state ASC\nLIMIT 10",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q08": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(*)\nFROM sellers\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q09": {
+   "correct": true,
+   "sql": "SELECT\n  seller_state,\n  COUNT(*) AS seller_count\nFROM sellers\nGROUP BY\n  seller_state\nORDER BY\n  seller_count DESC\nLIMIT 1",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q10": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(*)\nFROM products\nWHERE\n  product_category_name IS NULL OR product_category_name = ''\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q11": {
+   "correct": true,
+   "sql": "SELECT\n  AVG(review_score)\nFROM order_reviews\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q12": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(*)\nFROM order_reviews\nWHERE\n  review_score = 1\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q13": {
+   "correct": true,
+   "sql": "SELECT\n  AVG(r.review_score) AS avg_review_score\nFROM orders AS o\nJOIN order_reviews AS r\n  ON o.order_id = r.order_id\nWHERE\n  o.order_purchase_timestamp >= '2018-02-01'\n  AND o.order_purchase_timestamp < '2018-03-01'\n  AND o.order_purchase_timestamp <= '2018-08-31'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q14": {
+   "correct": true,
+   "sql": "SELECT\n  COUNT(*)\nFROM orders\nWHERE\n  order_purchase_timestamp >= '2018-01-01'\n  AND order_purchase_timestamp <= '2018-08-31 23:59:59'\n  AND order_status = 'canceled'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q15": {
+   "correct": false,
+   "sql": "SELECT\n  ROUND(\n    CAST(100.0 * SUM(\n      CASE\n        WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date\n        THEN 1\n        ELSE 0\n      END\n    ) / COUNT(*) AS DECIMAL),\n    2\n  ) AS percentage_late\nFROM orders AS o\nWHERE\n  o.order_status = 'delivered'\n  AND o.order_purchase_timestamp >= '2017-01-01'\n  AND o.order_purchase_timestamp < '2018-01-01'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q16": {
+   "correct": false,
+   "sql": "SELECT\n  AVG(\n    EXTRACT(EPOCH FROM (\n      order_delivered_customer_date - order_purchase_timestamp\n    )) / 86400.0\n  ) AS avg_delivery_days\nFROM orders\nWHERE\n  order_purchase_timestamp >= '2018-01-01'\n  AND order_purchase_timestamp <= '2018-08-31'\n  AND order_status = 'delivered'\n  AND order_delivered_customer_date IS NOT NULL\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q17": {
+   "correct": false,
+   "sql": "SELECT\n  payment_type,\n  COUNT(*) AS usage_count\nFROM order_payments\nGROUP BY\n  payment_type\nORDER BY\n  usage_count DESC\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q18": {
+   "correct": true,
+   "sql": "SELECT\n  AVG(payment_installments)\nFROM order_payments\nWHERE\n  payment_type = 'credit_card'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q19": {
+   "correct": true,
+   "sql": "SELECT\n  SUM(payment_value)\nFROM order_payments\nWHERE\n  payment_type = 'boleto'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q20": {
+   "correct": false,
+   "sql": "SELECT\n  TO_CHAR(o.order_purchase_timestamp, 'YYYY-MM') AS month,\n  SUM(oi.price + oi.freight_value) AS revenue\nFROM orders AS o\nJOIN order_items AS oi\n  ON o.order_id = oi.order_id\nWHERE\n  o.order_purchase_timestamp >= '2017-01-01'\n  AND o.order_purchase_timestamp < '2018-01-01'\n  AND o.order_purchase_timestamp <= '2018-08-31'\nGROUP BY\n  TO_CHAR(o.order_purchase_timestamp, 'YYYY-MM')\nORDER BY\n  month\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q21": {
+   "correct": false,
+   "sql": "SELECT\n  c.customer_state,\n  COUNT(o.order_id) AS order_count\nFROM orders AS o\nJOIN customers AS c\n  ON o.customer_id = c.customer_id\nWHERE\n  o.order_purchase_timestamp >= '2018-01-01'\n  AND o.order_purchase_timestamp <= '2018-08-31 23:59:59'\nGROUP BY\n  c.customer_state\nORDER BY\n  order_count DESC\nLIMIT 5",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q22": {
+   "correct": true,
+   "sql": "SELECT\n  SUM(freight_value) AS total_freight\nFROM order_items\nJOIN orders\n  ON order_items.order_id = orders.order_id\nWHERE\n  orders.order_purchase_timestamp >= '2017-01-01'\n  AND orders.order_purchase_timestamp < '2018-01-01'\n  AND orders.order_purchase_timestamp <= '2018-08-31'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q23": {
+   "correct": true,
+   "sql": "SELECT\n  COALESCE(ct.product_category_name_english, p.product_category_name) AS category,\n  AVG(oi.price) AS avg_price\nFROM order_items AS oi\nJOIN products AS p\n  ON oi.product_id = p.product_id\nLEFT JOIN category_translation AS ct\n  ON p.product_category_name = ct.product_category_name\nGROUP BY\n  1\nORDER BY\n  avg_price DESC\nLIMIT 1",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q24": {
+   "correct": false,
+   "sql": "SELECT\n  COUNT(*)\nFROM orders\nWHERE\n  order_purchase_timestamp >= '2017-11-24 00:00:00'\n  AND order_purchase_timestamp < '2017-11-25 00:00:00'\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q25": {
+   "correct": true,
+   "sql": "SELECT\n  EXTRACT(HOUR FROM order_purchase_timestamp) AS order_hour,\n  COUNT(*) AS order_count\nFROM orders\nWHERE\n  order_purchase_timestamp <= '2018-08-31 23:59:59'\nGROUP BY\n  EXTRACT(HOUR FROM order_purchase_timestamp)\nORDER BY\n  order_count DESC\nLIMIT 1",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q26": {
+   "correct": false,
+   "sql": "SELECT\n  ROUND(\n    CAST(100.0 * SUM(CASE WHEN customer_state = 'SP' THEN 1 ELSE 0 END) / COUNT(*) AS DECIMAL),\n    2\n  ) AS percentage_sp\nFROM customers\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q27": {
+   "correct": true,
+   "sql": "SELECT\n  SUM(oi.price + oi.freight_value) AS revenue,\n  SUM(oi.price) AS item_revenue\nFROM orders AS o\nJOIN order_items AS oi\n  ON o.order_id = oi.order_id\nWHERE\n  o.order_purchase_timestamp >= '2018-04-01'\n  AND o.order_purchase_timestamp < '2018-07-01'\n  AND NOT o.order_status IN ('canceled', 'unavailable')\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q28": {
+   "correct": true,
+   "sql": "SELECT\n  AVG(item_count)\nFROM (\n  SELECT\n    order_id,\n    COUNT(*) AS item_count\n  FROM order_items\n  GROUP BY\n    order_id\n) AS sub\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": true
+  },
+  "q29": {
+   "correct": false,
+   "sql": "SELECT\n  s.seller_id,\n  SUM(oi.price) AS revenue\nFROM sellers AS s\nJOIN order_items AS oi\n  ON s.seller_id = oi.seller_id\nJOIN orders AS o\n  ON oi.order_id = o.order_id\nWHERE\n  o.order_purchase_timestamp >= '2018-01-01'\n  AND o.order_purchase_timestamp < '2019-01-01'\n  AND o.order_purchase_timestamp <= '2018-08-31'\nGROUP BY\n  s.seller_id\nORDER BY\n  revenue DESC\nLIMIT 3",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  },
+  "q30": {
+   "correct": false,
+   "sql": "SELECT\n  COUNT(DISTINCT order_id)\nFROM order_payments\nWHERE\n  payment_sequential > 1\nLIMIT 200",
+   "answer": "",
+   "model": "gemini-3.5-flash-lite",
+   "run_on": "2026-12-22",
+   "first_verdict": false
+  }
+ }
+}

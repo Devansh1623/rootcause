@@ -1,8 +1,9 @@
 # RootCause
 
 An AI data analyst for an online store's database. Ask a question in plain
-English; it writes SQL, checks it, runs it on a read-only connection and shows
-the result.
+English; it writes SQL, checks it, runs it on a read-only connection, and shows a
+chart and a short explanation. For "why" questions it ranks what a change is
+associated with, and for policy questions it answers from documents with sources.
 
 ## Set up
 
@@ -34,8 +35,8 @@ python scripts/setup_app.py
 - `setup_roles.py` creates two users: `agent_ro`, which can only read the store
   and runs the model's SQL, and `app_rw`, which writes the app's own tables.
   Run it again after reloading the data.
-- `embed.py` embeds the table descriptions, definitions and examples in
-  `knowledge/` and stores the vectors in Postgres with pgvector.
+- `embed.py` embeds the table descriptions, definitions, examples and documents
+  in `knowledge/` and stores the vectors in Postgres with pgvector.
 
 To see what gets retrieved for a question:
 
@@ -53,7 +54,22 @@ streamlit run streamlit_app.py
 
 A LangGraph state graph runs these steps:
 
-planner -> retrieve -> writer <-> runner -> verifier -> chart -> explainer
+```mermaid
+flowchart TD
+    Q[Question] --> G[Input check]
+    G -->|refused| Z[Answer]
+    G --> P[Planner]
+    P -->|off topic or unclear| Z
+    P -->|figures| R[Retrieve tables, definitions, examples]
+    R --> W[SQL writer]
+    W --> X[Runner: check SQL, run as read-only user]
+    X -->|looked up the schema| W
+    X --> V{Verifier}
+    V -->|failed or empty, at most twice| W
+    V --> C[Chart] --> E[Explainer with number check] --> Z
+    P -->|why| I[Fixed SQL and root-cause maths] --> E2[Explainer with number check] --> Z
+    P -->|policy| L[Search documents, answer with citations] --> Z
+```
 
 The writer chooses a tool (`run_sql`, `search_schema` or `cannot_answer`), the
 runner carries it out, and the verifier sends a failed or empty query back at
@@ -66,6 +82,14 @@ answer, it asks one question back.
 Under each answer you can write a correction. With the admin password it is
 embedded and reused for similar questions from anyone; without it, it applies to
 your own visit only.
+
+## Policy questions
+
+The documents in `knowledge/documents/` are **samples written for this project,
+not real Olist policies**. They are split at headings and paragraphs, embedded,
+and searched like the schema notes. An answer must cite the extract it came from,
+and the extract is shown under it. If the documents do not cover the question,
+the app says so.
 
 ## "Why" questions
 
@@ -104,6 +128,39 @@ python -m evaluation.run context
 An answer counts when its result table matches: column names and extra columns
 are ignored, and row order matters only for rankings. The Accuracy page of the
 app shows each question and the SQL written for it.
+
+Measured once each on 22 December 2026 with `gemini-3.5-flash-lite`:
+
+| What the model was given | Correct |
+|---|---|
+| Table descriptions only | 18 of 30 |
+| Plus retrieved definitions and example queries | 26 of 30 |
+
+How to read this:
+
+- The first marking of the second row gave 24. Two answers had been marked wrong
+  unfairly (the number 16 returned as text, and a question with two fair
+  readings), so the rule was fixed and both runs were marked again.
+- The questions and the definitions have the same author, which favours the
+  second row.
+- The planner's instructions changed after these runs (the policy route and the
+  wording for follow-ups). All 30 questions still went to the data path afterwards.
+- The four misses: two counted orders dated after the fixed "today", one counted
+  several vouchers on an order as several payment methods, and one returned a date
+  instead of revenue. A prompt line for the last one was added after the run, and
+  the scores were not measured again.
+
+## MCP server
+
+`mcp_server.py` offers the database to other AI tools through the Model Context
+Protocol, with two tools: `search_schema` and `run_sql`. They use the same SQL
+checker, read-only user and ID hiding as the app.
+
+```powershell
+pip install -r requirements-dev.txt
+```
+
+Then point an MCP client at the command `python mcp_server.py`.
 
 ## Deploy
 
