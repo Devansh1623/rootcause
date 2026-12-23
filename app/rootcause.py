@@ -238,7 +238,8 @@ def review_report(month: date, earlier: date) -> dict:
         f"The change in how many orders were late accounts for {parts['from_more_late']:+.2f} of the change.",
         f"Changes in scores among late orders and among on-time orders account for {parts['from_scores']:+.2f}.",
     ]
-    table = rows.reset_index().replace({"period": {"before": label(earlier), "after": label(month)}})
+    table = rows.reset_index().sort_values(["period", "timing"], ascending=[False, True])  # before first
+    table = table.replace({"period": {"before": label(earlier), "after": label(month)}})
     return {"facts": facts, "tables": {"delivery timing": table}}
 
 
