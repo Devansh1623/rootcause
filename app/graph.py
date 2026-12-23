@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from app.config import TODAY, USE_GUARDRAILS
 from app.context import build_context
 from app.db import run_query
-from app.guardrails import check_question, mask_ids, mask_text
+from app.guardrails import check_question, mask_ids, mask_text, unsupported_numbers
 from app.llm import INSTRUCTIONS, get_model
 from app.rootcause import CannotCompare, Comparison, investigate
 from app.tools import (ROWS_SHOWN_TO_MODEL, cannot_answer, choose_chart, frame_to_text,
@@ -168,11 +168,9 @@ def investigator(state: State) -> State:
 def cause_writer(state: State) -> State:
     facts = "\n".join(state["report"]["facts"])
     content = f"Question: {state['question']}\nFacts:\n{facts}"
-    try:
-        reply = get_model().invoke([SystemMessage(CAUSE_INSTRUCTIONS), HumanMessage(content)])
-    except Exception:  # the facts are still shown
-        return {"steps": ["Could not write an explanation"]}
-    return {"answer": reply.text, "steps": ["Explained the findings"]}
+    messages = [SystemMessage(CAUSE_INSTRUCTIONS), HumanMessage(content)]
+    text, step = write_checked(messages, [state["question"], facts])
+    return {"answer": text, "steps": [step]} if text else {"steps": [step]}
 
 
 def after_guard(state: State) -> str:
@@ -220,16 +218,37 @@ def chart(state: State) -> State:
     return {"chart": picked, "steps": [f"Chart: {picked['type'] if picked else 'none needed'}"]}
 
 
+def write_checked(messages: list, texts: list[str], rows: pd.DataFrame | None = None) -> tuple[str, str]:
+    """Ask for an explanation and check its numbers. Returns (text, step to show).
+
+    The text is empty when it could not be written or could not be verified.
+    """
+    model = get_model()
+    try:
+        reply = model.invoke(messages)
+        if not USE_GUARDRAILS:
+            return reply.text, "Explained the result"
+        missing = unsupported_numbers(reply.text, texts, rows)
+        if missing:  # one chance to correct itself
+            complaint = (f"These figures are not in what you were given: {', '.join(missing)}. "
+                         "Write it again using only figures you were given.")
+            reply = model.invoke(messages + [reply, HumanMessage(complaint)])
+            missing = unsupported_numbers(reply.text, texts, rows)
+    except Exception:  # the figures are still shown without a sentence about them
+        return "", "Could not write an explanation"
+    if missing:
+        return "", "Explanation dropped: it had a figure that is not in the data"
+    return reply.text, "Explained the result and checked its numbers"
+
+
 def explainer(state: State) -> State:
     content = (f"Question: {state['question']}\nSQL:\n{mask_text(state['sql'])}\n"
                f"Result:\n{frame_to_text(state['rows'])}")
     if len(state["rows"]) > ROWS_SHOWN_TO_MODEL:
         content += "Not all rows are shown. Say that you are describing only the first ones."
-    try:
-        reply = get_model().invoke([SystemMessage(EXPLAINER_INSTRUCTIONS), HumanMessage(content)])
-    except Exception:  # the table is still shown without a sentence about it
-        return {"steps": ["Could not write an explanation"]}
-    return {"answer": reply.text, "steps": ["Explained the result"]}
+    messages = [SystemMessage(EXPLAINER_INSTRUCTIONS), HumanMessage(content)]
+    text, step = write_checked(messages, [state["question"], state["sql"], TODAY], state["rows"])
+    return {"answer": text, "steps": [step]} if text else {"steps": [step]}
 
 
 def after_runner(state: State) -> str:
