@@ -63,6 +63,10 @@ Follow-up questions work too: the planner sees the last three exchanges and
 rewrites "and in 2017?" into a full question. When a question is too vague to
 answer, it asks one question back.
 
+Under each answer you can write a correction. With the admin password it is
+embedded and reused for similar questions from anyone; without it, it applies to
+your own visit only.
+
 ## "Why" questions
 
 For a question such as "why did sales drop in December 2017?" the model only
@@ -90,6 +94,7 @@ only needs to run the app, on [Streamlit Community Cloud](https://share.streamli
 GEMINI_API_KEY = "..."
 DATABASE_URL_AGENT = "..."
 DATABASE_URL_APP = "..."
+ADMIN_PASSWORD = "..."
 ```
 
 Do not give the server `DATABASE_URL_OWNER`. The app sleeps after 12 hours

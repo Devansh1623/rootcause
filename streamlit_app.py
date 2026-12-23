@@ -6,6 +6,7 @@ import streamlit as st
 from app.config import DATABASE_URL_AGENT, DATABASE_URL_APP, GEMINI_API_KEY, MAX_QUESTION_LENGTH, TODAY
 from app.graph import build_graph
 from app.guardrails import check_question, mask_text, too_fast
+from app.memory import is_admin, lesson_text, save_lesson
 from app.store import log_question, take_question_slot
 
 st.set_page_config(page_title="RootCause")
@@ -28,6 +29,30 @@ def get_graph():
 
 def money_safe(text: str) -> str:
     return text.replace("$", "\\$")  # in markdown, $ would start a formula
+
+
+def correction_form(question: str, key: int) -> None:
+    """Let the person say what was wrong, so the next similar question goes better."""
+    with st.expander("Was this wrong? Correct it"):
+        with st.form(f"correct-{key}", clear_on_submit=True):
+            note = st.text_input("What should it have done?", max_chars=MAX_QUESTION_LENGTH)
+            password = st.text_input("Admin password (optional, saves it for everyone)", type="password")
+            if not st.form_submit_button("Save correction"):
+                return
+        if check_question(note):  # a lesson goes into later prompts, so it is checked too
+            st.warning("Write the correction as a short note about the data.")
+            return
+        tries = st.session_state.setdefault("password_tries", [])
+        if password and not too_fast(tries, time.time()):
+            tries.append(time.time())
+            if is_admin(password):
+                save_lesson(question, note)
+                st.success("Saved. It will be used for similar questions.")
+                return
+            st.warning("Wrong password.")
+        lessons = st.session_state.setdefault("lessons", [])
+        lessons.append(lesson_text(question, note))
+        st.info("Kept for your visit only.")
 
 
 def show(state: dict) -> None:
@@ -89,7 +114,9 @@ def answer(question: str) -> dict | None:
     try:
         with st.status("Working...", expanded=True) as status:
             # stream() hands back each node's changes as soon as that node ends.
-            for update in get_graph().stream({"question": question, "history": history}, stream_mode="updates"):
+            start = {"question": question, "history": history,
+                     "session_lessons": st.session_state.get("lessons", [])[-5:]}
+            for update in get_graph().stream(start, stream_mode="updates"):
                 for changes in update.values():
                     changes = changes or {}
                     for step in changes.get("steps", []):
@@ -111,11 +138,13 @@ def answer(question: str) -> dict | None:
 if turns and st.button("New conversation"):
     turns.clear()
 
-for turn in turns:
+for number, turn in enumerate(turns):
     with st.chat_message("user"):
         st.markdown(money_safe(turn["question"]))
     with st.chat_message("assistant"):
         show(turn["state"])
+        if turn["state"].get("sql"):
+            correction_form(turn["state"].get("question", turn["question"]), number)
 
 question = st.chat_input("Ask about the store data", max_chars=MAX_QUESTION_LENGTH)
 if question and question.strip():

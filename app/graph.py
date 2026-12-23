@@ -81,6 +81,7 @@ class Plan(BaseModel):
 class State(TypedDict, total=False):
     question: str
     history: list[tuple[str, str]]  # earlier (question, answer) pairs
+    session_lessons: list[str]  # this visitor's own corrections
     kind: str
     plan: str
     messages: list[AnyMessage]  # the writer's conversation so far
@@ -125,9 +126,10 @@ def planner(state: State) -> State:
 
 
 def retrieve(state: State) -> State:
-    system = INSTRUCTIONS + "\n" + build_context(state["question"])
-    request = f"{state['question']}\n\nPlan: {state['plan']}"
-    return {"messages": [SystemMessage(system), HumanMessage(request)], "turns": 0, "attempts": 0,
+    system = INSTRUCTIONS + "\n" + build_context(state["question"], state.get("session_lessons", []))
+    # The writer gets the question itself, not the planner's summary of it: a summary
+    # such as "by total revenue" would win over a definition or a correction.
+    return {"messages": [SystemMessage(system), HumanMessage(state["question"])], "turns": 0, "attempts": 0,
             "steps": ["Looked up the relevant tables and definitions"]}
 
 

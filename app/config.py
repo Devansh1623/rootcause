@@ -26,6 +26,9 @@ TODAY = "2018-08-31"
 
 # Retrieved tables, definitions and examples. Off only to measure their effect.
 USE_CONTEXT = os.getenv("USE_CONTEXT", "true").lower() == "true"
+# Lessons from corrections. ADMIN_PASSWORD lets you save one for everyone.
+USE_LESSONS = os.getenv("USE_LESSONS", "true").lower() == "true"
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
 # Input filter and number check. The SQL checker and read-only user are always on.
 USE_GUARDRAILS = os.getenv("USE_GUARDRAILS", "true").lower() == "true"

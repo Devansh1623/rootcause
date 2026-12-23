@@ -1,11 +1,13 @@
 """Decide what the model is told about the database for one question."""
 import yaml
 
-from app.config import ROOT, USE_CONTEXT
+from app.config import ROOT, USE_CONTEXT, USE_LESSONS
 from app.rag import search
 
 # Almost every question needs these two, so they are always included.
 CORE_TABLES = ["orders", "order_items"]
+# A lesson is only shown for a question this close to the one that was corrected.
+LESSON_SIMILARITY = 0.75
 
 
 def table_descriptions() -> dict[str, str]:
@@ -13,7 +15,7 @@ def table_descriptions() -> dict[str, str]:
     return {entry["name"]: entry["text"].strip() for entry in entries}
 
 
-def build_context(question: str) -> str:
+def build_context(question: str, session_lessons: tuple | list = ()) -> str:
     """Retrieval-augmented generation: fetch what is relevant, then ask."""
     tables = table_descriptions()
 
@@ -28,4 +30,9 @@ def build_context(question: str) -> str:
     parts += ["OTHER TABLES (ask for them if needed): " + ", ".join(t for t in tables if t not in names)]
     parts += ["BUSINESS DEFINITIONS"] + [content for _, content, _ in found["definition"]]
     parts += ["EXAMPLES"] + [content for _, content, _ in found["example"]]
+    if USE_LESSONS:
+        lessons = [content for _, content, similarity in found["lesson"] if similarity >= LESSON_SIMILARITY]
+        lessons += list(session_lessons)
+        if lessons:
+            parts += ["LESSONS FROM EARLIER CORRECTIONS (when one applies it overrides the plan and your defaults)"] + lessons
     return "\n".join(parts)
