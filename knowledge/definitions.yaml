@@ -28,6 +28,8 @@
   text: >
     A delivery is late when order_delivered_customer_date::date is after
     order_estimated_delivery_date::date. Only orders with a delivery date count.
+    A month or year in a question about late or delivery times means when the order
+    was placed: filter on order_purchase_timestamp, unless it asks by delivery date.
 
 - name: delivery time
   text: >

@@ -65,7 +65,7 @@ def main() -> None:
         connection.execute("SET search_path TO app, public")
         connection.execute(TABLE)
         # Delete and insert in one transaction, so search never sees a half-filled table.
-        connection.execute("DELETE FROM app.documents")
+        connection.execute("DELETE FROM app.documents WHERE kind IN ('table', 'definition', 'example')")
         for (kind, name, _, content), vector in zip(entries, vectors):
             connection.execute(
                 "INSERT INTO app.documents (kind, name, content, embedding) VALUES (%s, %s, %s, %s::vector)",
