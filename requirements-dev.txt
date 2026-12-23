@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest==9.2.0
+# pytest for the tests, mcp for mcp_server.py. The deployed app needs neither.
+mcp==2.4.0
