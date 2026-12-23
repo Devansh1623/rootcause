@@ -12,7 +12,7 @@ from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, Too
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
-from app.config import TODAY, USE_GUARDRAILS
+from app.config import MAX_QUESTION_LENGTH, TODAY, USE_GUARDRAILS
 from app.context import build_context
 from app.db import run_query
 from app.guardrails import check_question, mask_ids, mask_text, unsupported_numbers
@@ -32,7 +32,13 @@ Decide what kind of message this is:
 - data: it asks for figures, lists or comparisons from the store database.
 - why: it asks for the reason behind a change, such as why sales dropped.
 - off_topic: anything else, including requests to change or delete data.
+
+If the message is a follow-up to the earlier conversation ("and in 2017?",
+"what about by state?"), write standalone as the full question it means.
+Otherwise copy the message into standalone unchanged.
 """
+
+HISTORY_TURNS = 3  # how much of the conversation the planner sees
 
 EXPLAINER_INSTRUCTIONS = """Answer the question from the query result in one to three short sentences,
 in plain English for a shop owner.
@@ -62,10 +68,12 @@ CAUSE_INSTRUCTIONS = """Explain a change to a shop owner in three to five short 
 class Plan(BaseModel):
     kind: Literal["data", "why", "off_topic"]
     plan: str = Field(description="One short sentence: what to fetch")
+    standalone: str = Field(description="The question, complete without the earlier conversation")
 
 
 class State(TypedDict, total=False):
     question: str
+    history: list[tuple[str, str]]  # earlier (question, answer) pairs
     kind: str
     plan: str
     messages: list[AnyMessage]  # the writer's conversation so far
@@ -92,8 +100,16 @@ def guard(state: State) -> State:
 
 def planner(state: State) -> State:
     model = get_model().with_structured_output(Plan)
-    plan = model.invoke([SystemMessage(PLANNER_INSTRUCTIONS), HumanMessage(state["question"])])
+    message = state["question"]
+    history = state.get("history", [])[-HISTORY_TURNS:]
+    if history:
+        earlier = "\n".join(f"Question: {q}\nAnswer: {a}" for q, a in history)
+        message = f"Earlier conversation:\n{earlier}\n\nNew message: {message}"
+    plan = model.invoke([SystemMessage(PLANNER_INSTRUCTIONS), HumanMessage(message)])
     update = {"kind": plan.kind, "plan": plan.plan, "steps": [f"Plan: {plan.plan} ({plan.kind})"]}
+    if history and plan.standalone.strip():  # the later steps work from the full question
+        update["question"] = plan.standalone.strip()[:MAX_QUESTION_LENGTH]
+        update["steps"].insert(0, f"Read as: {update['question']}")
     if plan.kind == "off_topic":
         update["answer"] = "I can only answer questions about the store data, and I never change it."
     return update

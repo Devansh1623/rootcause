@@ -1,20 +1,24 @@
-"""RootCause: ask a question about the store data."""
+"""RootCause: chat with the store data."""
 import time
 
 import streamlit as st
 
 from app.config import DATABASE_URL_AGENT, DATABASE_URL_APP, GEMINI_API_KEY, MAX_QUESTION_LENGTH, TODAY
 from app.graph import build_graph
-from app.guardrails import mask_text, too_fast
+from app.guardrails import check_question, mask_text, too_fast
 from app.store import log_question, take_question_slot
 
 st.set_page_config(page_title="RootCause")
 st.title("RootCause")
-st.caption(f"Ask about the Olist store data. 'Today' is {TODAY}.")
+st.caption(f"Ask about the Olist store data. 'Today' is {TODAY}. "
+           "Try: Show revenue by month in 2018. Why did sales drop in December 2017?")
 
 if not (GEMINI_API_KEY and DATABASE_URL_AGENT and DATABASE_URL_APP):
     st.error("Set GEMINI_API_KEY, DATABASE_URL_AGENT and DATABASE_URL_APP (see the README), then restart.")
     st.stop()
+
+# Streamlit reruns this file on every click, so the conversation lives in session_state.
+turns = st.session_state.setdefault("turns", [])
 
 
 @st.cache_resource  # build the graph once, not on every click
@@ -22,14 +26,22 @@ def get_graph():
     return build_graph()
 
 
+def money_safe(text: str) -> str:
+    return text.replace("$", "\\$")  # in markdown, $ would start a formula
+
+
 def show(state: dict) -> None:
+    if state.get("steps"):
+        with st.expander("Steps"):
+            for step in state["steps"]:
+                st.markdown(money_safe(step))
     if state.get("error"):
         with st.expander("Database error"):
             st.text(state["error"])
     if state.get("answer"):
-        st.markdown(state["answer"].replace("$", "\\$"))  # $ would start a formula
+        st.markdown(money_safe(state["answer"]))
 
-    # Without a retry to spare, a failed or empty result has nothing to draw.
+    # A failed or empty result has nothing to draw.
     rows = state.get("rows")
     if rows is not None and state.get("retry") is False and not rows.empty:
         chart = state.get("chart")
@@ -40,25 +52,18 @@ def show(state: dict) -> None:
         st.dataframe(rows, hide_index=True)
 
     if state.get("sql"):
-        st.code(mask_text(state["sql"]), language="sql")
+        with st.expander("SQL"):
+            st.code(mask_text(state["sql"]), language="sql")
 
     report = state.get("report")
     if report:
         with st.expander("Facts and figures", expanded=True):
             for fact in report["facts"]:
-                st.markdown("- " + fact.replace("$", "\\$"))
+                st.markdown("- " + money_safe(fact))
         for name, table in report["tables"].items():
             st.caption(f"By {name}")
-            st.dataframe(table.round(1), hide_index=True)
+            st.dataframe(table.round(2), hide_index=True)
 
-
-with st.form("ask"):
-    question = st.text_input(
-        "Your question",
-        placeholder="Which 5 categories had the most revenue in 2018?",
-        max_chars=MAX_QUESTION_LENGTH,
-    )
-    asked = st.form_submit_button("Ask")
 
 def allowed() -> bool:
     """Rate limit for this visitor, then the daily cap for everyone."""
@@ -77,22 +82,49 @@ def allowed() -> bool:
     return True
 
 
-if asked and question.strip() and allowed():
-    state, started = {}, time.time()
+def answer(question: str) -> dict | None:
+    """Run the graph for one question, showing each step as it finishes."""
+    state, steps, started = {}, [], time.time()
+    history = [(t["state"].get("question", t["question"]), t["state"].get("answer", "")) for t in turns]
     try:
         with st.status("Working...", expanded=True) as status:
             # stream() hands back each node's changes as soon as that node ends.
-            for update in get_graph().stream({"question": question}, stream_mode="updates"):
+            for update in get_graph().stream({"question": question, "history": history}, stream_mode="updates"):
                 for changes in update.values():
-                    for step in (changes or {}).get("steps", []):
-                        st.write(step)
-                    state.update(changes or {})
-            status.update(label="Steps", state="complete", expanded=False)
+                    changes = changes or {}
+                    for step in changes.get("steps", []):
+                        steps.append(step)
+                        st.markdown(money_safe(step))
+                    state.update(changes)
+            status.update(label="Done", state="complete", expanded=False)
     except Exception as error:  # network, quota or key problems
         st.error(f"Something went wrong: {error}")
-        st.stop()
+        return None
+    state["steps"] = steps
     try:  # a missing log line must not hide the answer
         log_question(question, state.get("kind", ""), bool(state.get("answer")), time.time() - started)
     except Exception:
         pass
-    show(state)
+    return state
+
+
+if turns and st.button("New conversation"):
+    turns.clear()
+
+for turn in turns:
+    with st.chat_message("user"):
+        st.markdown(money_safe(turn["question"]))
+    with st.chat_message("assistant"):
+        show(turn["state"])
+
+question = st.chat_input("Ask about the store data", max_chars=MAX_QUESTION_LENGTH)
+if question and question.strip():
+    with st.chat_message("user"):
+        st.markdown(money_safe(question))
+    # A question the input check will refuse costs nothing, so it is not counted.
+    if check_question(question) or allowed():
+        with st.chat_message("assistant"):
+            state = answer(question)
+            if state is not None:
+                turns.append({"question": question, "state": state})
+                st.rerun()  # draw the new turn the same way as the earlier ones

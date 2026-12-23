@@ -59,6 +59,9 @@ The writer chooses a tool (`run_sql`, `search_schema` or `cannot_answer`), the
 runner carries it out, and the verifier sends a failed or empty query back at
 most twice.
 
+Follow-up questions work too: the planner sees the last three exchanges and
+rewrites "and in 2017?" into a full question.
+
 ## "Why" questions
 
 For a question such as "why did sales drop in December 2017?" the model only
