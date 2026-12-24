@@ -5,6 +5,9 @@ English; it writes SQL, checks it, runs it on a read-only connection, and shows 
 chart and a short explanation. For "why" questions it ranks what a change is
 associated with, and for policy questions it answers from documents with sources.
 
+**Try it live:** https://rootcause-analyst.streamlit.app (after a quiet spell it takes
+a minute to wake up)
+
 ## Set up
 
 Needs Python 3.11, the Olist CSV files in `data/`, a free
